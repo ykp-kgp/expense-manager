@@ -25,7 +25,20 @@ const discovery = {
 
 function getClientId(): string | null {
   const extra = (Constants.expoConfig?.extra ?? {}) as Record<string, unknown>;
-  return (extra.googleAndroidClientId as string) ?? null;
+  const id = extra.googleAndroidClientId;
+  return typeof id === 'string' && id.length > 0 ? id : null;
+}
+
+/**
+ * Google "Android" OAuth clients authenticate the browser-based auth-code flow
+ * via the *reversed client ID* as a custom URL scheme — not the app's own
+ * scheme. e.g. `123-abc.apps.googleusercontent.com` ->
+ * `com.googleusercontent.apps.123-abc:/oauth2redirect`. This scheme must also be
+ * registered in app.json (`expo.scheme`) so the OS routes the redirect back.
+ */
+function getRedirectUri(clientId: string): string {
+  const prefix = clientId.replace(/\.apps\.googleusercontent\.com$/, '');
+  return `com.googleusercontent.apps.${prefix}:/oauth2redirect`;
 }
 
 export async function isDriveConnected(): Promise<boolean> {
@@ -83,7 +96,7 @@ export async function connectDrive(): Promise<boolean> {
       'Google OAuth client ID is not configured. Add `extra.googleAndroidClientId` in app.json.'
     );
   }
-  const redirectUri = AuthSession.makeRedirectUri({ scheme: 'expensemanager' });
+  const redirectUri = getRedirectUri(clientId);
   const request = new AuthSession.AuthRequest({
     clientId,
     scopes: SCOPES,

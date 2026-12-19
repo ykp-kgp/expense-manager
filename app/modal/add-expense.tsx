@@ -1,5 +1,16 @@
-import { useEffect, useMemo, useState } from 'react';
-import { View, ScrollView, StyleSheet, Image, Alert, Platform, Pressable } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  View,
+  ScrollView,
+  StyleSheet,
+  Image,
+  Alert,
+  Platform,
+  Pressable,
+  ActivityIndicator,
+  Modal,
+  TextInput as RNTextInput,
+} from 'react-native';
 import { Button, TextInput } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -7,7 +18,6 @@ import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { format, parseISO } from 'date-fns';
-import { AmountKeypad } from '@/components/AmountKeypad';
 import { CategoryGrid } from '@/components/CategoryGrid';
 import { PaymentMethodChips } from '@/components/PaymentMethodChips';
 import { useDb } from '@/lib/db-context';
@@ -23,6 +33,16 @@ const RECEIPTS_DIR = FileSystem.documentDirectory + 'receipts/';
 async function ensureReceiptsDir() {
   const info = await FileSystem.getInfoAsync(RECEIPTS_DIR);
   if (!info.exists) await FileSystem.makeDirectoryAsync(RECEIPTS_DIR, { intermediates: true });
+}
+
+// Resolve a safe, lowercase image extension for a picked asset. Falls back to
+// jpg so the destination is always a valid, openable file path.
+function extFor(asset: ImagePicker.ImagePickerAsset): string {
+  const fromMime = asset.mimeType?.split('/')[1];
+  const fromName = asset.fileName?.includes('.') ? asset.fileName.split('.').pop() : undefined;
+  const raw = (fromMime || fromName || 'jpg').toLowerCase();
+  const clean = raw.replace(/[^a-z0-9]/g, '');
+  return clean === 'jpeg' ? 'jpg' : clean || 'jpg';
 }
 
 export default function AddExpenseScreen() {
@@ -42,18 +62,19 @@ export default function AddExpenseScreen() {
   const [showDate, setShowDate] = useState(false);
   const [note, setNote] = useState('');
   const [attachment, setAttachment] = useState<string | null>(null);
+  const [viewerOpen, setViewerOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const amountRef = useRef<RNTextInput>(null);
 
+  // Load the existing expense (edit mode) exactly once. The form stays hidden
+  // until this resolves, so a user tap can never be clobbered by the async read.
   useEffect(() => {
-    if (categoryId == null && categories.length) setCategoryId(categories[0].id);
-    if (paymentMethodId == null && paymentMethods.length) setPaymentMethodId(paymentMethods[0].id);
-  }, [categories, paymentMethods, categoryId, paymentMethodId]);
-
-  useEffect(() => {
+    let cancelled = false;
     (async () => {
       if (editingId) {
         const ex = await getExpense(editingId);
-        if (ex) {
+        if (!cancelled && ex) {
           setAmount(String(ex.amount));
           setCategoryId(ex.categoryId);
           setPaymentMethodId(ex.paymentMethodId);
@@ -62,13 +83,38 @@ export default function AddExpenseScreen() {
           setAttachment(ex.attachmentPath ?? null);
         }
       }
+      if (!cancelled) setLoaded(true);
     })();
+    return () => {
+      cancelled = true;
+    };
   }, [editingId]);
+
+  // Apply defaults for NEW expenses only, and only after loading has settled so
+  // we never overwrite a loaded value or the user's selection.
+  useEffect(() => {
+    if (!loaded || editingId) return;
+    if (categoryId == null && categories.length) setCategoryId(categories[0].id);
+    if (paymentMethodId == null && paymentMethods.length) setPaymentMethodId(paymentMethods[0].id);
+  }, [loaded, editingId, categories, paymentMethods, categoryId, paymentMethodId]);
 
   const numericAmount = useMemo(() => {
     const v = parseFloat(amount);
     return isNaN(v) ? 0 : v;
   }, [amount]);
+
+  // Keep the native decimal keyboard honest: digits plus a single decimal
+  // point, capped at two decimal places.
+  const handleAmountChange = (text: string) => {
+    let cleaned = text.replace(/[^0-9.]/g, '');
+    const dot = cleaned.indexOf('.');
+    if (dot !== -1) {
+      const intPart = cleaned.slice(0, dot);
+      const decPart = cleaned.slice(dot + 1).replace(/\./g, '').slice(0, 2);
+      cleaned = `${intPart}.${decPart}`;
+    }
+    setAmount(cleaned);
+  };
 
   const pickImage = async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -78,12 +124,18 @@ export default function AddExpenseScreen() {
     }
     const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7 });
     if (res.canceled || !res.assets?.length) return;
-    await ensureReceiptsDir();
-    const src = res.assets[0].uri;
-    const ext = src.split('.').pop() ?? 'jpg';
-    const dest = `${RECEIPTS_DIR}receipt-${Date.now()}.${ext}`;
-    await FileSystem.copyAsync({ from: src, to: dest });
-    setAttachment(dest);
+    try {
+      await ensureReceiptsDir();
+      const asset = res.assets[0];
+      // Gallery URIs on Android are often `content://...` with no usable
+      // extension, so never derive it from the raw URI (that produced broken
+      // filenames and a failed copy). Prefer the mime type / file name instead.
+      const dest = `${RECEIPTS_DIR}receipt-${Date.now()}.${extFor(asset)}`;
+      await FileSystem.copyAsync({ from: asset.uri, to: dest });
+      setAttachment(dest);
+    } catch {
+      Alert.alert('Could not attach receipt', 'Please try again with a different image.');
+    }
   };
 
   const removeAttachment = async () => {
@@ -138,20 +190,38 @@ export default function AddExpenseScreen() {
     ]);
   };
 
+  if (editingId && !loaded) {
+    return (
+      <View style={[styles.flex, styles.center, { backgroundColor: p.background }]}>
+        <ActivityIndicator color={p.tint} />
+      </View>
+    );
+  }
+
   return (
     <View style={[styles.flex, { backgroundColor: p.background }]}>
       <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
         {/* Amount */}
-        <View style={styles.amountBox}>
+        <Pressable style={styles.amountBox} onPress={() => amountRef.current?.focus()}>
           <AppText variant="footnote" tone="secondary" style={styles.eyebrow}>
             AMOUNT
           </AppText>
-          <AppText variant="largeTitle" weight="700" style={{ fontSize: 48, lineHeight: 56 }}>
-            {symbol}
-            {amount || '0'}
-          </AppText>
-        </View>
-        <AmountKeypad value={amount} onChange={setAmount} />
+          <View style={styles.amountRow}>
+            <AppText weight="700" style={[styles.amountText, { color: p.label }]}>
+              {symbol}
+            </AppText>
+            <RNTextInput
+              ref={amountRef}
+              value={amount}
+              onChangeText={handleAmountChange}
+              keyboardType="decimal-pad"
+              placeholder="0"
+              placeholderTextColor={p.tertiaryLabel}
+              autoFocus={!editingId}
+              style={[styles.amountText, styles.amountInput, { color: p.label }]}
+            />
+          </View>
+        </Pressable>
 
         <Label>Category</Label>
         <CategoryGrid items={categories} selectedId={categoryId} onSelect={setCategoryId} />
@@ -206,7 +276,13 @@ export default function AddExpenseScreen() {
             )}
           </Pressable>
           {attachment ? (
-            <Image source={{ uri: attachment }} style={styles.preview} resizeMode="cover" />
+            <Pressable onPress={() => setViewerOpen(true)}>
+              <Image source={{ uri: attachment }} style={styles.preview} resizeMode="cover" />
+              <View style={styles.previewHint}>
+                <MaterialCommunityIcons name="magnify-plus-outline" size={16} color="#fff" />
+                <AppText variant="caption1" style={{ color: '#fff' }}>Tap to view</AppText>
+              </View>
+            </Pressable>
           ) : null}
 
           <Button
@@ -226,6 +302,22 @@ export default function AddExpenseScreen() {
           ) : null}
         </View>
       </ScrollView>
+
+      <Modal
+        visible={viewerOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setViewerOpen(false)}
+      >
+        <Pressable style={styles.viewerBackdrop} onPress={() => setViewerOpen(false)}>
+          <Pressable style={styles.viewerClose} onPress={() => setViewerOpen(false)} hitSlop={12}>
+            <MaterialCommunityIcons name="close" size={28} color="#fff" />
+          </Pressable>
+          {attachment ? (
+            <Image source={{ uri: attachment }} style={styles.viewerImage} resizeMode="contain" />
+          ) : null}
+        </Pressable>
+      </Modal>
     </View>
   );
 }
@@ -240,8 +332,12 @@ function Label({ children }: { children: string }) {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  center: { alignItems: 'center', justifyContent: 'center' },
   container: { paddingVertical: spacing.lg, paddingBottom: spacing.xxxl, gap: spacing.sm },
   amountBox: { alignItems: 'center', paddingVertical: spacing.md },
+  amountRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  amountText: { fontSize: 48, lineHeight: 56, fontWeight: '700' },
+  amountInput: { minWidth: 80, padding: 0, textAlign: 'center' },
   eyebrow: { letterSpacing: 0.5, marginBottom: spacing.xs },
   label: { marginTop: spacing.lg, marginBottom: spacing.sm, marginLeft: spacing.lg + spacing.xs, letterSpacing: 0.5 },
   inset: { paddingHorizontal: spacing.lg },
@@ -255,6 +351,26 @@ const styles = StyleSheet.create({
   },
   input: { marginTop: spacing.md },
   preview: { width: '100%', height: 180, borderRadius: radius.lg, marginTop: spacing.md },
+  previewHint: {
+    position: 'absolute',
+    bottom: spacing.sm,
+    right: spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 4,
+    borderRadius: radius.sm,
+  },
+  viewerBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.92)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  viewerImage: { width: '100%', height: '100%' },
+  viewerClose: { position: 'absolute', top: 48, right: 24, zIndex: 1 },
   save: { marginTop: spacing.xl, borderRadius: radius.md },
   saveContent: { paddingVertical: spacing.xs },
 });

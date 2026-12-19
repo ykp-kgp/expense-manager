@@ -2,7 +2,10 @@
   "expo": {
     "name": "Expense Manager",
     "slug": "expense-manager",
-    "scheme": "expensemanager",
+    "scheme": [
+      "expensemanager",
+      "com.googleusercontent.apps.94991884837-n9011q18pnkbevab928idkvr55mdanab"
+    ],
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -79,7 +82,8 @@
       "router": {},
       "eas": {
         "projectId": "5217134c-454f-4b9f-ae56-232362209cfc"
-      }
+      },
+      "googleAndroidClientId": "94991884837-n9011q18pnkbevab928idkvr55mdanab.apps.googleusercontent.com"
     }
   }
 }
