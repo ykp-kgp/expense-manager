@@ -24,7 +24,9 @@
       "package": "com.yogesh.expensemanager",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#6750A4"
+        "backgroundImage": "./assets/adaptive-bg.png",
+        "monochromeImage": "./assets/adaptive-monochrome.png",
+        "backgroundColor": "#31146E"
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
