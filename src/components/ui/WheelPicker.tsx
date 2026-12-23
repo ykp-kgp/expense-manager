@@ -20,6 +20,8 @@ type Props = {
   visibleCount?: number;
   width?: number;
   fontSize?: number;
+  /** Selected-row text color; neighbours fade toward the surface via opacity. */
+  color?: string;
   accessibilityLabel?: string;
 };
 
@@ -28,9 +30,10 @@ const AnimatedFlatList = Animated.FlatList as unknown as typeof FlatList;
 
 /**
  * Samsung-Clock-style scrolling wheel built on a snapping `FlatList`. The
- * centered row is bright white; neighbours fade (lower opacity on the black
- * background reads as grey) and shrink. Native-driver friendly (opacity +
- * transform only). Uncontrolled: it reports the settled index via `onChange`.
+ * centered row shows `color` at full strength; neighbours fade (lower opacity,
+ * so they read as muted against any surface) and shrink. Native-driver friendly
+ * (opacity + transform only). Uncontrolled: it reports the settled index via
+ * `onChange`.
  */
 export function WheelPicker({
   data,
@@ -40,6 +43,7 @@ export function WheelPicker({
   visibleCount = 5,
   width = 78,
   fontSize = 34,
+  color = '#FFFFFF',
   accessibilityLabel,
 }: Props) {
   const half = Math.floor(visibleCount / 2);
@@ -90,7 +94,7 @@ export function WheelPicker({
           ];
           const opacity = scrollY.interpolate({
             inputRange,
-            outputRange: [0.18, 0.4, 1, 0.4, 0.18],
+            outputRange: [0.28, 0.55, 1, 0.55, 0.28],
             extrapolate: 'clamp',
           });
           const scale = scrollY.interpolate({
@@ -102,7 +106,7 @@ export function WheelPicker({
             <Animated.View
               style={[styles.item, { height: itemHeight, opacity, transform: [{ scale }] }]}
             >
-              <Text style={[styles.text, { fontSize }]}>{item}</Text>
+              <Text style={[styles.text, { fontSize, color }]}>{item}</Text>
             </Animated.View>
           );
         }}
@@ -113,5 +117,5 @@ export function WheelPicker({
 
 const styles = StyleSheet.create({
   item: { alignItems: 'center', justifyContent: 'center' },
-  text: { color: '#FFFFFF', fontWeight: '600', fontVariant: ['tabular-nums'] },
+  text: { fontWeight: '600', fontVariant: ['tabular-nums'] },
 });

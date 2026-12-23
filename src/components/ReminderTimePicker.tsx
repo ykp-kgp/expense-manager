@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AppState, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AppText } from '@/components/ui';
 import { WheelPicker } from '@/components/ui/WheelPicker';
+import { useAppTheme } from '@/theme';
+import { radius, spacing } from '@/theme/tokens';
 import { parseHHMM, systemUsesHour12, toHHMM } from '@/lib/format';
 
-const ACCENT = '#0A84FF';
-const ITEM_H = 54;
+const ITEM_H = 52;
 const VISIBLE = 5;
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
@@ -22,9 +25,9 @@ type Props = {
 };
 
 /**
- * Samsung-Clock-inspired, full-screen dark time picker with scrolling wheels.
- * Display format follows the device's 12/24-hour preference (re-checked on
- * foreground); storage stays canonical 24-hour "HH:MM".
+ * Clock-style time picker with scrolling wheels. Theme-aware (follows the app's
+ * light/dark/system appearance). Display format follows the device's 12/24-hour
+ * preference (re-checked on foreground); storage stays canonical 24-hour "HH:MM".
  */
 export function ReminderTimePicker({ visible, initialTime, onCancel, onSave }: Props) {
   return (
@@ -36,6 +39,8 @@ export function ReminderTimePicker({ visible, initialTime, onCancel, onSave }: P
 
 function PickerBody({ initialTime, onCancel, onSave }: Omit<Props, 'visible'>) {
   const insets = useSafeAreaInsets();
+  const { ios } = useAppTheme();
+  const p = ios.palette;
   const seed = parseHHMM(initialTime);
 
   const [hour12, setHour12] = useState(systemUsesHour12);
@@ -43,7 +48,7 @@ function PickerBody({ initialTime, onCancel, onSave }: Omit<Props, 'visible'>) {
   const [minute, setMinute] = useState(seed.minute);
 
   // Re-detect the clock format when returning to the foreground, so toggling
-  // Android's 24-hour setting is reflected without reopening the app.
+  // the system's 24-hour setting is reflected without reopening the app.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => {
       if (s === 'active') setHour12(systemUsesHour12());
@@ -68,14 +73,31 @@ function PickerBody({ initialTime, onCancel, onSave }: Omit<Props, 'visible'>) {
   const onPeriod = (idx: number) => setHour(from12(h12, idx === 0 ? 'AM' : 'PM'));
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+    <View
+      style={[
+        styles.root,
+        { backgroundColor: p.background, paddingTop: insets.top, paddingBottom: insets.bottom },
+      ]}
+    >
+      <StatusBar style={ios.isDark ? 'light' : 'dark'} />
       <View style={styles.header}>
-        <Text style={styles.title}>Reminder time</Text>
-        <Text style={styles.subtitle}>Daily notification to log your expenses</Text>
+        <AppText variant="title2" weight="700">
+          Reminder time
+        </AppText>
+        <AppText variant="subhead" tone="secondary" style={styles.subtitle}>
+          Daily notification to log your expenses
+        </AppText>
       </View>
 
-      <View style={styles.wheels}>
-        <View pointerEvents="none" style={[styles.centerGuide, { top: ITEM_H * 2, height: ITEM_H }]} />
+      <View style={[styles.wheels, { height: ITEM_H * VISIBLE }]}>
+        {/* single subtle selection band (no stray divider lines) */}
+        <View
+          pointerEvents="none"
+          style={[
+            styles.selection,
+            { top: ITEM_H * 2, height: ITEM_H, backgroundColor: p.fill },
+          ]}
+        />
         <WheelPicker
           key={`hour-${hour12}`}
           data={hours}
@@ -83,15 +105,19 @@ function PickerBody({ initialTime, onCancel, onSave }: Omit<Props, 'visible'>) {
           onChange={onHour}
           itemHeight={ITEM_H}
           visibleCount={VISIBLE}
+          color={p.label}
           accessibilityLabel="Hour"
         />
-        <Text style={styles.colon}>:</Text>
+        <AppText variant="largeTitle" weight="600" style={styles.colon}>
+          :
+        </AppText>
         <WheelPicker
           data={minutes}
           initialIndex={minute}
           onChange={setMinute}
           itemHeight={ITEM_H}
           visibleCount={VISIBLE}
+          color={p.label}
           accessibilityLabel="Minute"
         />
         {hour12 ? (
@@ -104,22 +130,34 @@ function PickerBody({ initialTime, onCancel, onSave }: Omit<Props, 'visible'>) {
             visibleCount={VISIBLE}
             width={66}
             fontSize={22}
+            color={p.label}
             accessibilityLabel="AM or PM"
           />
         ) : null}
       </View>
 
+      <View style={styles.spacer} />
+
       <View style={styles.actions}>
-        <Pressable style={styles.btn} onPress={onCancel} android_ripple={{ color: '#222' }}>
-          <Text style={styles.btnText}>Cancel</Text>
-        </Pressable>
-        <View style={styles.actionDivider} />
         <Pressable
-          style={styles.btn}
-          onPress={() => onSave(toHHMM(hour, minute))}
-          android_ripple={{ color: '#13344f' }}
+          style={[styles.btn, { backgroundColor: p.fill }]}
+          onPress={onCancel}
+          android_ripple={{ color: p.separator }}
+          accessibilityRole="button"
         >
-          <Text style={[styles.btnText, styles.saveText]}>Save</Text>
+          <AppText variant="headline" weight="600">
+            Cancel
+          </AppText>
+        </Pressable>
+        <Pressable
+          style={[styles.btn, { backgroundColor: p.tint }]}
+          onPress={() => onSave(toHHMM(hour, minute))}
+          android_ripple={{ color: 'rgba(255,255,255,0.2)' }}
+          accessibilityRole="button"
+        >
+          <AppText variant="headline" weight="700" color={p.onTint}>
+            Save
+          </AppText>
         </Pressable>
       </View>
     </View>
@@ -127,34 +165,36 @@ function PickerBody({ initialTime, onCancel, onSave }: Omit<Props, 'visible'>) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#000000' },
-  header: { paddingHorizontal: 24, paddingTop: 24, paddingBottom: 8, alignItems: 'center' },
-  title: { color: '#FFFFFF', fontSize: 20, fontWeight: '700' },
-  subtitle: { color: '#8E8E93', fontSize: 13, marginTop: 4 },
+  root: { flex: 1 },
+  header: { paddingHorizontal: spacing.xl, paddingTop: spacing.xxl, paddingBottom: spacing.xs },
+  subtitle: { marginTop: spacing.xs },
   wheels: {
-    flex: 1,
+    marginTop: spacing.xxl,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
   },
-  centerGuide: {
+  selection: {
     position: 'absolute',
-    left: 24,
-    right: 24,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: '#2A2A2C',
+    left: spacing.xl,
+    right: spacing.xl,
+    borderRadius: radius.md,
   },
-  colon: { color: '#FFFFFF', fontSize: 34, fontWeight: '600', marginHorizontal: 6 },
+  colon: { marginHorizontal: spacing.xs },
+  spacer: { flex: 1 },
   actions: {
     flexDirection: 'row',
-    alignItems: 'center',
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#1C1C1E',
+    gap: spacing.md,
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.sm,
   },
-  actionDivider: { width: StyleSheet.hairlineWidth, height: '60%', backgroundColor: '#1C1C1E' },
-  btn: { flex: 1, paddingVertical: 18, alignItems: 'center', justifyContent: 'center' },
-  btnText: { color: '#FFFFFF', fontSize: 17 },
-  saveText: { color: ACCENT, fontWeight: '700' },
+  btn: {
+    flex: 1,
+    minHeight: 50,
+    borderRadius: radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });

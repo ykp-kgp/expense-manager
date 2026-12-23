@@ -11,10 +11,13 @@ import {
   deleteBudget,
   type BudgetProgress,
 } from '@/lib/queries';
-import { formatCurrency, monthKey } from '@/lib/format';
-import { AppText, Screen, AppDialog } from '@/components/ui';
+import { CURRENCY_SYMBOLS, formatCurrency, monthKey } from '@/lib/format';
+import { AppText, Screen, Section, AppDialog } from '@/components/ui';
 import { useAppTheme } from '@/theme';
 import { radius, spacing } from '@/theme/tokens';
+
+const ICON_TILE = 29;
+const TEXT_INSET = ICON_TILE + spacing.md; // name/track start, past the icon tile
 
 export default function BudgetsScreen() {
   const { ios } = useAppTheme();
@@ -25,6 +28,7 @@ export default function BudgetsScreen() {
   const [budgets, setBudgets] = useState<BudgetProgress[]>([]);
   const [editing, setEditing] = useState<{ categoryId: number | null; name: string } | null>(null);
   const [draft, setDraft] = useState('');
+  const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setBudgets(await budgetProgressForMonth(monthKey(month)));
@@ -37,12 +41,23 @@ export default function BudgetsScreen() {
   const open = (categoryId: number | null, name: string) => {
     const existing = budgets.find((b) => b.categoryId === categoryId);
     setDraft(existing ? String(existing.amount) : '');
+    setError(null);
     setEditing({ categoryId, name });
   };
 
   const save = async () => {
     if (!editing) return;
-    const amount = parseFloat(draft);
+    const trimmed = draft.trim();
+    // Empty or zero clears the budget; any other non-numeric input is rejected
+    // so a typo can't silently delete an existing budget.
+    if (trimmed !== '') {
+      const amount = Number(trimmed);
+      if (!Number.isFinite(amount) || amount < 0) {
+        setError('Enter a valid amount.');
+        return;
+      }
+    }
+    const amount = parseFloat(trimmed);
     if (isNaN(amount) || amount <= 0) {
       const existing = budgets.find((b) => b.categoryId === editing.categoryId);
       if (existing) await deleteBudget(existing.id);
@@ -51,58 +66,52 @@ export default function BudgetsScreen() {
     }
     setEditing(null);
     setDraft('');
+    setError(null);
     bump();
     load();
   };
 
   const atCurrentMonth = monthKey(month) === monthKey(new Date());
+  const currencySymbol = CURRENCY_SYMBOLS[settings.currency] ?? settings.currency;
 
   return (
     <Screen scroll>
-      {/* Month stepper */}
-      <View style={[styles.card, { backgroundColor: p.groupedCard }]}>
-        <View style={styles.monthRow}>
-          <StepButton icon="chevron-left" onPress={() => setMonth((m) => subMonths(m, 1))} />
-          <AppText variant="headline">{format(month, 'MMMM yyyy')}</AppText>
-          <StepButton
-            icon="chevron-right"
-            disabled={atCurrentMonth}
-            onPress={() => setMonth((m) => addMonths(m, 1))}
-          />
-        </View>
-      </View>
-
-      <AppText variant="footnote" tone="secondary" style={styles.groupTitle}>
-        OVERALL
-      </AppText>
-      <View style={[styles.card, { backgroundColor: p.groupedCard }]}>
-        <BudgetItem
-          name="Overall"
-          currency={settings.currency}
-          existing={budgets.find((b) => b.categoryId === null) ?? null}
-          onEdit={() => open(null, 'Overall')}
+      {/* Month selector */}
+      <View style={styles.monthRow}>
+        <StepButton icon="chevron-left" onPress={() => setMonth((m) => subMonths(m, 1))} />
+        <AppText variant="title3" weight="700">
+          {format(month, 'MMMM yyyy')}
+        </AppText>
+        <StepButton
+          icon="chevron-right"
+          disabled={atCurrentMonth}
+          onPress={() => setMonth((m) => addMonths(m, 1))}
         />
       </View>
 
-      <AppText variant="footnote" tone="secondary" style={styles.groupTitle}>
-        PER CATEGORY
-      </AppText>
-      <View style={[styles.card, { backgroundColor: p.groupedCard }]}>
-        {categories.map((c, i) => (
-          <View key={c.id}>
-            <BudgetItem
-              name={c.name}
-              color={c.color}
-              currency={settings.currency}
-              existing={budgets.find((b) => b.categoryId === c.id) ?? null}
-              onEdit={() => open(c.id, c.name)}
-            />
-            {i < categories.length - 1 ? (
-              <View style={[styles.sep, { backgroundColor: p.separator }]} />
-            ) : null}
-          </View>
+      <Section header="Overall">
+        <BudgetRow
+          name="Overall"
+          icon="wallet-outline"
+          currency={settings.currency}
+          existing={budgets.find((b) => b.categoryId === null) ?? null}
+          onPress={() => open(null, 'Overall')}
+        />
+      </Section>
+
+      <Section header="Per category">
+        {categories.map((c) => (
+          <BudgetRow
+            key={c.id}
+            name={c.name}
+            icon={(c.icon as keyof typeof MaterialCommunityIcons.glyphMap) ?? 'tag-outline'}
+            color={c.color}
+            currency={settings.currency}
+            existing={budgets.find((b) => b.categoryId === c.id) ?? null}
+            onPress={() => open(c.id, c.name)}
+          />
         ))}
-      </View>
+      </Section>
 
       <AppDialog
         visible={!!editing}
@@ -111,62 +120,112 @@ export default function BudgetsScreen() {
         actions={
           <>
             <Button onPress={() => setEditing(null)}>Cancel</Button>
-            <Button onPress={save}>Save</Button>
+            <Button mode="contained" onPress={save}>
+              Save
+            </Button>
           </>
         }
       >
+        <AppText variant="footnote" tone="secondary" style={styles.dialogHint}>
+          Set a monthly limit for {editing?.name.toLowerCase()}. Leave empty or enter 0 to remove it.
+        </AppText>
         <TextInput
           mode="outlined"
-          label="Amount (0 to remove)"
-          keyboardType="numeric"
+          label="Monthly limit"
+          keyboardType="decimal-pad"
           value={draft}
-          onChangeText={setDraft}
+          onChangeText={(t) => {
+            setDraft(t);
+            if (error) setError(null);
+          }}
+          autoFocus
+          left={<TextInput.Affix text={currencySymbol} />}
+          error={!!error}
         />
+        {error ? (
+          <AppText variant="footnote" tone="negative" style={styles.dialogError}>
+            {error}
+          </AppText>
+        ) : null}
       </AppDialog>
     </Screen>
   );
 }
 
-function BudgetItem({
+function BudgetRow({
   name,
+  icon,
   color,
   currency,
   existing,
-  onEdit,
+  onPress,
+  isLast,
 }: {
   name: string;
+  icon: keyof typeof MaterialCommunityIcons.glyphMap;
   color?: string;
   currency: string;
   existing: BudgetProgress | null;
-  onEdit: () => void;
+  onPress: () => void;
+  /** Injected by `Section`. */
+  isLast?: boolean;
 }) {
   const { ios } = useAppTheme();
   const p = ios.palette;
   const has = !!existing;
-  const pct = has && existing!.amount > 0 ? Math.min(existing!.spent / existing!.amount, 1) : 0;
+  const ratio = has && existing!.amount > 0 ? existing!.spent / existing!.amount : 0;
+  const pct = Math.min(ratio, 1);
   const over = has && existing!.spent > existing!.amount;
   const barColor = over ? p.negative : color ?? p.tint;
+
   return (
-    <Pressable
-      onPress={onEdit}
-      style={({ pressed }) => [styles.item, pressed && { backgroundColor: p.fill }]}
-    >
-      <View style={styles.itemRow}>
-        <AppText variant="body" weight="600" style={{ flex: 1 }} numberOfLines={1}>
-          {name}
-        </AppText>
-        <AppText variant="subhead" tone={over ? 'negative' : 'secondary'}>
-          {has
-            ? `${formatCurrency(existing!.spent, currency)} / ${formatCurrency(existing!.amount, currency)}`
-            : 'Not set'}
-        </AppText>
-      </View>
-      {has ? (
-        <View style={[styles.track, { backgroundColor: p.fill }]}>
-          <View style={[styles.fill, { width: `${pct * 100}%`, backgroundColor: barColor }]} />
+    <View>
+      <Pressable
+        onPress={onPress}
+        android_ripple={{ color: p.fill }}
+        style={({ pressed }) => [styles.row, pressed && { backgroundColor: p.fill }]}
+      >
+        <View style={styles.rowLine}>
+          <View style={[styles.iconTile, { backgroundColor: color ?? p.tint }]}>
+            <MaterialCommunityIcons name={icon} size={17} color={p.onTint} />
+          </View>
+          <View style={styles.rowText}>
+            <AppText variant="body" weight="600" numberOfLines={1}>
+              {name}
+            </AppText>
+            <AppText
+              variant="footnote"
+              tone={has ? (over ? 'negative' : 'secondary') : 'tertiary'}
+              numberOfLines={1}
+            >
+              {has
+                ? `${formatCurrency(existing!.spent, currency)} of ${formatCurrency(existing!.amount, currency)}`
+                : 'Not set'}
+            </AppText>
+          </View>
+          {has ? (
+            <AppText
+              variant="subhead"
+              weight="600"
+              color={over ? p.negative : p.secondaryLabel}
+              numberOfLines={1}
+              style={styles.value}
+            >
+              {`${Math.round(ratio * 100)}%`}
+            </AppText>
+          ) : null}
+          <MaterialCommunityIcons name="chevron-right" size={20} color={p.tertiaryLabel} />
         </View>
+        {has ? (
+          <View style={[styles.track, { backgroundColor: p.fill }]}>
+            <View style={[styles.fill, { width: `${pct * 100}%`, backgroundColor: barColor }]} />
+          </View>
+        ) : null}
+      </Pressable>
+      {!isLast ? (
+        <View style={[styles.separator, { backgroundColor: p.separator }]} />
       ) : null}
-    </Pressable>
+    </View>
   );
 }
 
@@ -186,6 +245,7 @@ function StepButton({
       onPress={onPress}
       disabled={disabled}
       hitSlop={8}
+      accessibilityRole="button"
       style={({ pressed }) => [
         styles.step,
         { backgroundColor: p.fill },
@@ -198,18 +258,30 @@ function StepButton({
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: radius.lg, overflow: 'hidden', marginBottom: spacing.sm },
   monthRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: spacing.md,
+    paddingVertical: spacing.sm,
+    marginBottom: spacing.md,
   },
-  step: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  groupTitle: { marginLeft: spacing.lg + spacing.xs, marginTop: spacing.md, marginBottom: spacing.sm, letterSpacing: 0.5 },
-  item: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md, gap: spacing.sm },
-  itemRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  track: { height: 6, borderRadius: 3, overflow: 'hidden' },
+  step: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+
+  row: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md, gap: spacing.sm },
+  rowLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 36 },
+  iconTile: {
+    width: ICON_TILE,
+    height: ICON_TILE,
+    borderRadius: radius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rowText: { flex: 1, gap: 1 },
+  value: { flexShrink: 0 },
+  track: { height: 6, borderRadius: 3, overflow: 'hidden', marginLeft: TEXT_INSET },
   fill: { height: 6, borderRadius: 3 },
-  sep: { height: StyleSheet.hairlineWidth, marginLeft: spacing.lg },
+  separator: { height: StyleSheet.hairlineWidth, marginLeft: spacing.lg + TEXT_INSET },
+
+  dialogHint: { marginBottom: spacing.md },
+  dialogError: { marginTop: spacing.sm },
 });

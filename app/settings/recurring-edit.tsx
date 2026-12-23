@@ -9,7 +9,7 @@ import { CategoryGrid } from '@/components/CategoryGrid';
 import { PaymentMethodChips } from '@/components/PaymentMethodChips';
 import { useDb } from '@/lib/db-context';
 import { createRecurringRule, updateRecurringRule, listRecurringRules } from '@/lib/queries';
-import { nextRunFromStart } from '@/lib/recurring';
+import { materializeRecurring, nextRunFromStart } from '@/lib/recurring';
 import { todayISO } from '@/lib/format';
 import { AppText, Screen, Segmented } from '@/components/ui';
 import { useAppTheme } from '@/theme';
@@ -75,6 +75,9 @@ export default function RecurringEdit() {
       };
       if (editingId) await updateRecurringRule(editingId, payload);
       else await createRecurringRule({ ...payload, active: true, createdAt: new Date() });
+      // Materialize immediately so any occurrence due on/before today is logged
+      // right away instead of waiting for the next cold app launch.
+      await materializeRecurring().catch(() => undefined);
       bump();
       router.back();
     } finally {

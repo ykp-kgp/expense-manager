@@ -2,8 +2,8 @@ import 'react-native-gesture-handler';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
-import { View, ActivityIndicator } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { View, ActivityIndicator, AppState } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AppThemeProvider, useAppTheme } from '@/theme';
 import { DbProvider, useDb } from '@/lib/db-context';
@@ -34,15 +34,39 @@ export default function RootLayout() {
 
 function RootGate() {
   const theme = useAppTheme();
-  const { ready: dbReady } = useDb();
+  const { ready: dbReady, bump } = useDb();
   const { isReady, pinSet, unlocked } = useAuth();
   const router = useRouter();
   const segments = useSegments();
 
+  // `bump` is recreated each render (context value isn't memoized); keep a ref
+  // so the effects below can stay keyed on `dbReady` only.
+  const bumpRef = useRef(bump);
+  bumpRef.current = bump;
+
   useEffect(() => {
     if (!dbReady) return;
     ensureAndroidChannel().catch(() => undefined);
-    materializeRecurring().catch(() => undefined);
+    materializeRecurring()
+      .then((n) => {
+        if (n > 0) bumpRef.current();
+      })
+      .catch(() => undefined);
+  }, [dbReady]);
+
+  // Catch day/month rollovers while the app is only backgrounded (not cold
+  // launched): re-run the materializer whenever we return to the foreground.
+  useEffect(() => {
+    if (!dbReady) return;
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') return;
+      materializeRecurring()
+        .then((n) => {
+          if (n > 0) bumpRef.current();
+        })
+        .catch(() => undefined);
+    });
+    return () => sub.remove();
   }, [dbReady]);
 
   useEffect(() => {
