@@ -8,3 +8,4 @@ export { Segmented } from './Segmented';
 export type { SegmentOption } from './Segmented';
 export { SearchField } from './SearchField';
 export { AppDialog } from './AppDialog';
+export { WheelPicker } from './WheelPicker';

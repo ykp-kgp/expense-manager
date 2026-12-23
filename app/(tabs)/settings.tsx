@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { StyleSheet, View, Alert } from 'react-native';
+import { useEffect, useState } from 'react';
+import { AppState, StyleSheet, View, Alert } from 'react-native';
 import {
   Switch,
   Button,
@@ -8,7 +8,12 @@ import {
 } from 'react-native-paper';
 import { useRouter } from 'expo-router';
 import { useSettings, type ThemePref } from '@/lib/settings-context';
-import { CURRENCY_SYMBOLS } from '@/lib/format';
+import {
+  CURRENCY_SYMBOLS,
+  parseHHMM,
+  systemUsesHour12,
+  formatTimeLabel,
+} from '@/lib/format';
 import {
   cancelDailyReminder,
   scheduleDailyReminder,
@@ -18,6 +23,7 @@ import { setBiometricEnabled, isBiometricAvailable, setPin, verifyPin, rememberB
 import { useAuth } from '@/lib/auth-context';
 import { exportExpensesCsv, exportExpensesJson, shareFile } from '@/lib/export';
 import { AppText, Screen, Section, Row, LargeTitle, Segmented, AppDialog } from '@/components/ui';
+import { ReminderTimePicker } from '@/components/ReminderTimePicker';
 import { useAppTheme } from '@/theme';
 import { spacing } from '@/theme/tokens';
 
@@ -35,9 +41,16 @@ export default function Settings() {
   const [currentPin, setCurrentPin] = useState('');
   const [newPin, setNewPin] = useState('');
   const [pinError, setPinError] = useState<string | null>(null);
-  const [reminderHour, setReminderHour] = useState(
-    parseInt(settings.reminderTime.split(':')[0] ?? '21', 10)
-  );
+
+  // 12/24-hour presentation follows the device locale; storage is always 24h.
+  // Re-check on foreground so toggling the system clock format is reflected.
+  const [hour12, setHour12] = useState(systemUsesHour12);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') setHour12(systemUsesHour12());
+    });
+    return () => sub.remove();
+  }, []);
 
   const toggleReminder = async (enabled: boolean) => {
     if (enabled) {
@@ -46,8 +59,8 @@ export default function Settings() {
         Alert.alert('Permission denied', 'Enable notifications in system settings.');
         return;
       }
-      const [h] = settings.reminderTime.split(':');
-      await scheduleDailyReminder(parseInt(h, 10), 0);
+      const { hour, minute } = parseHHMM(settings.reminderTime);
+      await scheduleDailyReminder(hour, minute);
     } else {
       await cancelDailyReminder();
     }
@@ -69,9 +82,12 @@ export default function Settings() {
     await update('biometricEnabled', enabled);
   };
 
-  const saveReminderTime = async () => {
-    await update('reminderTime', `${String(reminderHour).padStart(2, '0')}:00`);
-    if (settings.reminderEnabled) await scheduleDailyReminder(reminderHour, 0);
+  const saveReminderTime = async (hhmm: string) => {
+    await update('reminderTime', hhmm);
+    if (settings.reminderEnabled) {
+      const { hour, minute } = parseHHMM(hhmm);
+      await scheduleDailyReminder(hour, minute);
+    }
     setReminderOpen(false);
   };
 
@@ -169,14 +185,26 @@ export default function Settings() {
         <Section header="Reminders">
           <Row
             title="Daily reminder"
-            subtitle={settings.reminderEnabled ? `Every day at ${settings.reminderTime}` : 'Off'}
+            subtitle={
+              settings.reminderEnabled
+                ? `Every day at ${formatTimeLabel(
+                    parseHHMM(settings.reminderTime).hour,
+                    parseHHMM(settings.reminderTime).minute,
+                    hour12
+                  )}`
+                : 'Off'
+            }
             icon="bell-outline"
             iconBackground="#FF3B30"
             accessory={iosSwitch(settings.reminderEnabled, toggleReminder)}
           />
           <Row
             title="Reminder time"
-            value={settings.reminderTime}
+            value={formatTimeLabel(
+              parseHHMM(settings.reminderTime).hour,
+              parseHHMM(settings.reminderTime).minute,
+              hour12
+            )}
             icon="clock-outline"
             iconBackground="#5856D6"
             accessory="chevron"
@@ -258,28 +286,12 @@ export default function Settings() {
         </RadioButton.Group>
       </AppDialog>
 
-      <AppDialog
+      <ReminderTimePicker
         visible={reminderOpen}
-        onDismiss={() => setReminderOpen(false)}
-        title="Reminder time"
-        actions={
-          <>
-            <Button onPress={() => setReminderOpen(false)}>Cancel</Button>
-            <Button onPress={saveReminderTime}>Save</Button>
-          </>
-        }
-      >
-        <Segmented
-          options={[
-            { value: '9', label: '9 AM' },
-            { value: '13', label: '1 PM' },
-            { value: '18', label: '6 PM' },
-            { value: '21', label: '9 PM' },
-          ]}
-          value={String(reminderHour)}
-          onChange={(v) => setReminderHour(parseInt(v, 10))}
-        />
-      </AppDialog>
+        initialTime={settings.reminderTime}
+        onCancel={() => setReminderOpen(false)}
+        onSave={saveReminderTime}
+      />
 
       <AppDialog visible={autoLockOpen} onDismiss={() => setAutoLockOpen(false)} title="Auto-lock after" scrollable>
         <RadioButton.Group

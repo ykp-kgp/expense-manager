@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { Fragment, isValidElement, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
 import { Dialog, Portal } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -43,6 +43,15 @@ export function AppDialog({
   // on screen and clear of the status bar and navigation bar.
   const maxHeight = Math.max(240, (height - insets.top - insets.bottom) * 0.85);
 
+  // Paper's `Dialog.Actions` clones each child to inject `compact`/`uppercase`.
+  // If callers pass a single <>…</> fragment it would clone the Fragment itself
+  // ("Invalid prop `compact` supplied to React.Fragment"), so unwrap it into its
+  // children first.
+  const actionNodes =
+    isValidElement(actions) && actions.type === Fragment
+      ? (actions.props as { children?: ReactNode }).children
+      : actions;
+
   return (
     <Portal>
       <Dialog
@@ -64,7 +73,7 @@ export function AppDialog({
         ) : (
           <Dialog.Content>{children}</Dialog.Content>
         )}
-        {actions ? <Dialog.Actions>{actions}</Dialog.Actions> : null}
+        {actions ? <Dialog.Actions>{actionNodes}</Dialog.Actions> : null}
       </Dialog>
     </Portal>
   );
