@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { View, StyleSheet, Pressable } from 'react-native';
-import { Button, Dialog, Portal, TextInput } from 'react-native-paper';
+import { Button, TextInput } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { addMonths, format, subMonths } from 'date-fns';
 import { useDb } from '@/lib/db-context';
@@ -12,7 +12,7 @@ import {
   type BudgetProgress,
 } from '@/lib/queries';
 import { formatCurrency, monthKey } from '@/lib/format';
-import { AppText, Screen } from '@/components/ui';
+import { AppText, Screen, AppDialog } from '@/components/ui';
 import { useAppTheme } from '@/theme';
 import { radius, spacing } from '@/theme/tokens';
 
@@ -104,24 +104,25 @@ export default function BudgetsScreen() {
         ))}
       </View>
 
-      <Portal>
-        <Dialog visible={!!editing} onDismiss={() => setEditing(null)}>
-          <Dialog.Title>{editing?.name} budget</Dialog.Title>
-          <Dialog.Content>
-            <TextInput
-              mode="outlined"
-              label="Amount (0 to remove)"
-              keyboardType="numeric"
-              value={draft}
-              onChangeText={setDraft}
-            />
-          </Dialog.Content>
-          <Dialog.Actions>
+      <AppDialog
+        visible={!!editing}
+        onDismiss={() => setEditing(null)}
+        title={editing ? `${editing.name} budget` : undefined}
+        actions={
+          <>
             <Button onPress={() => setEditing(null)}>Cancel</Button>
             <Button onPress={save}>Save</Button>
-          </Dialog.Actions>
-        </Dialog>
-      </Portal>
+          </>
+        }
+      >
+        <TextInput
+          mode="outlined"
+          label="Amount (0 to remove)"
+          keyboardType="numeric"
+          value={draft}
+          onChangeText={setDraft}
+        />
+      </AppDialog>
     </Screen>
   );
 }

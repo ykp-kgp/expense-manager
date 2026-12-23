@@ -2,8 +2,6 @@ import { useEffect, useState } from 'react';
 import { View, StyleSheet, Alert } from 'react-native';
 import {
   Button,
-  Dialog,
-  Portal,
   TextInput,
   ActivityIndicator,
 } from 'react-native-paper';
@@ -17,8 +15,13 @@ import {
   restoreFromDrive,
   getLastBackupAt,
 } from '@/lib/drive';
+import {
+  canUseBiometricForBackup,
+  getBackupPinWithBiometric,
+  rememberBackupPin,
+} from '@/lib/auth';
 import { useDb } from '@/lib/db-context';
-import { AppText, Screen, Card } from '@/components/ui';
+import { AppText, Screen, Card, AppDialog } from '@/components/ui';
 import { useAppTheme } from '@/theme';
 import { radius, spacing } from '@/theme/tokens';
 
@@ -32,10 +35,12 @@ export default function BackupScreen() {
   const [pinDialog, setPinDialog] = useState<null | 'backup' | 'restore'>(null);
   const [pinInput, setPinInput] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [bioReady, setBioReady] = useState(false);
 
   const refresh = async () => {
     setConnected(await isDriveConnected());
     setLastBackup(await getLastBackupAt());
+    setBioReady(await canUseBiometricForBackup());
   };
 
   useEffect(() => {
@@ -65,22 +70,41 @@ export default function BackupScreen() {
     );
   };
 
-  const submitPin = async () => {
+  // Open a PIN dialog, and immediately offer biometrics when they're set up so
+  // the user rarely has to type the PIN at all.
+  const startAction = (kind: 'backup' | 'restore') => {
+    setError(null);
+    setPinInput('');
+    setPinDialog(kind);
+    if (bioReady) void tryBiometric(kind);
+  };
+
+  const tryBiometric = async (kind: 'backup' | 'restore') => {
+    const pin = await getBackupPinWithBiometric();
+    if (pin) await runOp(kind, pin);
+    // On cancel/failure we leave the dialog open for manual PIN entry.
+  };
+
+  const runOp = async (kind: 'backup' | 'restore', pin: string) => {
     setError(null);
     setBusy(true);
     try {
-      if (pinDialog === 'backup') {
-        await backupNow(pinInput);
+      if (kind === 'backup') {
+        await backupNow(pin);
         await refresh();
         Alert.alert('Backup uploaded');
-      } else if (pinDialog === 'restore') {
-        const r = await restoreFromDrive(pinInput);
+      } else {
+        const r = await restoreFromDrive(pin);
         bump();
         Alert.alert(
           'Restore complete',
           `${r.expenseCount} expenses restored from backup taken ${format(parseISO(r.exportedAt), 'd MMM yyyy, HH:mm')}.`
         );
       }
+      // The op succeeded, so this PIN is correct — remember it for biometrics
+      // next time (no-op unless biometrics are enabled).
+      await rememberBackupPin(pin);
+      setBioReady(await canUseBiometricForBackup());
       setPinDialog(null);
       setPinInput('');
     } catch (e: any) {
@@ -88,6 +112,10 @@ export default function BackupScreen() {
     } finally {
       setBusy(false);
     }
+  };
+
+  const submitPin = () => {
+    if (pinDialog) void runOp(pinDialog, pinInput);
   };
 
   return (
@@ -127,10 +155,10 @@ export default function BackupScreen() {
             </Button>
           ) : (
             <View style={styles.actions}>
-              <Button mode="contained" onPress={() => setPinDialog('backup')} disabled={busy} style={styles.flexBtn}>
+              <Button mode="contained" onPress={() => startAction('backup')} disabled={busy} style={styles.flexBtn}>
                 Back up now
               </Button>
-              <Button mode="outlined" onPress={() => setPinDialog('restore')} disabled={busy} style={styles.flexBtn}>
+              <Button mode="outlined" onPress={() => startAction('restore')} disabled={busy} style={styles.flexBtn}>
                 Restore
               </Button>
             </View>
@@ -162,46 +190,56 @@ export default function BackupScreen() {
         </Card>
       </View>
 
-      <Portal>
-        <Dialog
-          visible={pinDialog !== null}
-          onDismiss={() => {
-            if (!busy) {
-              setPinDialog(null);
-              setPinInput('');
-              setError(null);
-            }
-          }}
-        >
-          <Dialog.Title>Enter your PIN</Dialog.Title>
-          <Dialog.Content>
-            <AppText variant="subhead" tone="secondary" style={{ marginBottom: spacing.md }}>
-              {pinDialog === 'backup'
-                ? 'Your PIN encrypts the backup before it leaves your device.'
-                : 'Enter the PIN that was used when the backup was created.'}
-            </AppText>
-            <TextInput
-              mode="outlined"
-              keyboardType="number-pad"
-              secureTextEntry
-              value={pinInput}
-              onChangeText={setPinInput}
-              maxLength={6}
-              autoFocus
-            />
-            {busy ? <ActivityIndicator style={{ marginTop: spacing.md }} /> : null}
-            {error ? (
-              <AppText variant="footnote" tone="negative" style={{ marginTop: spacing.sm }}>{error}</AppText>
-            ) : null}
-          </Dialog.Content>
-          <Dialog.Actions>
+      <AppDialog
+        visible={pinDialog !== null}
+        onDismiss={() => {
+          if (!busy) {
+            setPinDialog(null);
+            setPinInput('');
+            setError(null);
+          }
+        }}
+        dismissable={!busy}
+        title="Enter your PIN"
+        actions={
+          <>
             <Button onPress={() => setPinDialog(null)} disabled={busy}>Cancel</Button>
             <Button onPress={submitPin} disabled={busy || pinInput.length < 4}>
               {pinDialog === 'backup' ? 'Back up' : 'Restore'}
             </Button>
-          </Dialog.Actions>
-        </Dialog>
-      </Portal>
+          </>
+        }
+      >
+        <AppText variant="subhead" tone="secondary" style={{ marginBottom: spacing.md }}>
+          {pinDialog === 'backup'
+            ? 'Your PIN encrypts the backup before it leaves your device.'
+            : 'Enter the PIN that was used when the backup was created.'}
+        </AppText>
+        <TextInput
+          mode="outlined"
+          keyboardType="number-pad"
+          secureTextEntry
+          value={pinInput}
+          onChangeText={setPinInput}
+          maxLength={6}
+          autoFocus={!bioReady}
+        />
+        {bioReady ? (
+          <Button
+            mode="text"
+            icon="fingerprint"
+            onPress={() => pinDialog && tryBiometric(pinDialog)}
+            disabled={busy}
+            style={{ marginTop: spacing.sm }}
+          >
+            Use fingerprint / face
+          </Button>
+        ) : null}
+        {busy ? <ActivityIndicator style={{ marginTop: spacing.md }} /> : null}
+        {error ? (
+          <AppText variant="footnote" tone="negative" style={{ marginTop: spacing.sm }}>{error}</AppText>
+        ) : null}
+      </AppDialog>
     </Screen>
   );
 }

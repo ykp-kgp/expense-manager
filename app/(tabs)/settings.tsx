@@ -2,8 +2,6 @@ import { useState } from 'react';
 import { StyleSheet, View, Alert } from 'react-native';
 import {
   Switch,
-  Dialog,
-  Portal,
   Button,
   TextInput,
   RadioButton,
@@ -16,10 +14,10 @@ import {
   scheduleDailyReminder,
   ensureNotificationPermission,
 } from '@/lib/notifications';
-import { setBiometricEnabled, isBiometricAvailable, setPin, verifyPin } from '@/lib/auth';
+import { setBiometricEnabled, isBiometricAvailable, setPin, verifyPin, rememberBackupPin } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
 import { exportExpensesCsv, exportExpensesJson, shareFile } from '@/lib/export';
-import { AppText, Screen, Section, Row, LargeTitle, Segmented } from '@/components/ui';
+import { AppText, Screen, Section, Row, LargeTitle, Segmented, AppDialog } from '@/components/ui';
 import { useAppTheme } from '@/theme';
 import { spacing } from '@/theme/tokens';
 
@@ -88,6 +86,9 @@ export default function Settings() {
       return;
     }
     await setPin(newPin);
+    // Keep the biometric backup shortcut in sync with the new PIN (no-op when
+    // biometrics are off).
+    await rememberBackupPin(newPin);
     setPinOpen(false);
     setCurrentPin('');
     setNewPin('');
@@ -243,95 +244,93 @@ export default function Settings() {
         </Section>
       </View>
 
-      <Portal>
-        <Dialog visible={currencyOpen} onDismiss={() => setCurrencyOpen(false)}>
-          <Dialog.Title>Currency</Dialog.Title>
-          <Dialog.Content>
-            <RadioButton.Group
-              value={settings.currency}
-              onValueChange={(v) => {
-                update('currency', v);
-                setCurrencyOpen(false);
-              }}
-            >
-              {Object.keys(CURRENCY_SYMBOLS).map((c) => (
-                <RadioButton.Item key={c} label={`${c} (${CURRENCY_SYMBOLS[c]})`} value={c} />
-              ))}
-            </RadioButton.Group>
-          </Dialog.Content>
-        </Dialog>
+      <AppDialog visible={currencyOpen} onDismiss={() => setCurrencyOpen(false)} title="Currency" scrollable>
+        <RadioButton.Group
+          value={settings.currency}
+          onValueChange={(v) => {
+            update('currency', v);
+            setCurrencyOpen(false);
+          }}
+        >
+          {Object.keys(CURRENCY_SYMBOLS).map((c) => (
+            <RadioButton.Item key={c} label={`${c} (${CURRENCY_SYMBOLS[c]})`} value={c} />
+          ))}
+        </RadioButton.Group>
+      </AppDialog>
 
-        <Dialog visible={reminderOpen} onDismiss={() => setReminderOpen(false)}>
-          <Dialog.Title>Reminder time</Dialog.Title>
-          <Dialog.Content>
-            <Segmented
-              options={[
-                { value: '9', label: '9 AM' },
-                { value: '13', label: '1 PM' },
-                { value: '18', label: '6 PM' },
-                { value: '21', label: '9 PM' },
-              ]}
-              value={String(reminderHour)}
-              onChange={(v) => setReminderHour(parseInt(v, 10))}
-            />
-          </Dialog.Content>
-          <Dialog.Actions>
+      <AppDialog
+        visible={reminderOpen}
+        onDismiss={() => setReminderOpen(false)}
+        title="Reminder time"
+        actions={
+          <>
             <Button onPress={() => setReminderOpen(false)}>Cancel</Button>
             <Button onPress={saveReminderTime}>Save</Button>
-          </Dialog.Actions>
-        </Dialog>
+          </>
+        }
+      >
+        <Segmented
+          options={[
+            { value: '9', label: '9 AM' },
+            { value: '13', label: '1 PM' },
+            { value: '18', label: '6 PM' },
+            { value: '21', label: '9 PM' },
+          ]}
+          value={String(reminderHour)}
+          onChange={(v) => setReminderHour(parseInt(v, 10))}
+        />
+      </AppDialog>
 
-        <Dialog visible={autoLockOpen} onDismiss={() => setAutoLockOpen(false)}>
-          <Dialog.Title>Auto-lock after</Dialog.Title>
-          <Dialog.Content>
-            <RadioButton.Group
-              value={String(settings.autoLockMinutes)}
-              onValueChange={(v) => {
-                update('autoLockMinutes', parseInt(v, 10));
-                setAutoLockOpen(false);
-              }}
-            >
-              {['1', '2', '5', '15', '60'].map((m) => (
-                <RadioButton.Item key={m} value={m} label={`${m} minute${m === '1' ? '' : 's'}`} />
-              ))}
-            </RadioButton.Group>
-          </Dialog.Content>
-        </Dialog>
+      <AppDialog visible={autoLockOpen} onDismiss={() => setAutoLockOpen(false)} title="Auto-lock after" scrollable>
+        <RadioButton.Group
+          value={String(settings.autoLockMinutes)}
+          onValueChange={(v) => {
+            update('autoLockMinutes', parseInt(v, 10));
+            setAutoLockOpen(false);
+          }}
+        >
+          {['1', '2', '5', '15', '60'].map((m) => (
+            <RadioButton.Item key={m} value={m} label={`${m} minute${m === '1' ? '' : 's'}`} />
+          ))}
+        </RadioButton.Group>
+      </AppDialog>
 
-        <Dialog visible={pinOpen} onDismiss={() => setPinOpen(false)}>
-          <Dialog.Title>Change PIN</Dialog.Title>
-          <Dialog.Content>
-            <TextInput
-              label="Current PIN"
-              mode="outlined"
-              keyboardType="number-pad"
-              secureTextEntry
-              value={currentPin}
-              onChangeText={setCurrentPin}
-              maxLength={6}
-              style={styles.input}
-            />
-            <TextInput
-              label="New PIN (4-6 digits)"
-              mode="outlined"
-              keyboardType="number-pad"
-              secureTextEntry
-              value={newPin}
-              onChangeText={setNewPin}
-              maxLength={6}
-            />
-            {pinError ? (
-              <AppText variant="footnote" tone="negative" style={{ marginTop: spacing.sm }}>
-                {pinError}
-              </AppText>
-            ) : null}
-          </Dialog.Content>
-          <Dialog.Actions>
+      <AppDialog
+        visible={pinOpen}
+        onDismiss={() => setPinOpen(false)}
+        title="Change PIN"
+        actions={
+          <>
             <Button onPress={() => setPinOpen(false)}>Cancel</Button>
             <Button onPress={changePin}>Save</Button>
-          </Dialog.Actions>
-        </Dialog>
-      </Portal>
+          </>
+        }
+      >
+        <TextInput
+          label="Current PIN"
+          mode="outlined"
+          keyboardType="number-pad"
+          secureTextEntry
+          value={currentPin}
+          onChangeText={setCurrentPin}
+          maxLength={6}
+          style={styles.input}
+        />
+        <TextInput
+          label="New PIN (4-6 digits)"
+          mode="outlined"
+          keyboardType="number-pad"
+          secureTextEntry
+          value={newPin}
+          onChangeText={setNewPin}
+          maxLength={6}
+        />
+        {pinError ? (
+          <AppText variant="footnote" tone="negative" style={{ marginTop: spacing.sm }}>
+            {pinError}
+          </AppText>
+        ) : null}
+      </AppDialog>
     </Screen>
   );
 }

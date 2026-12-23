@@ -6,6 +6,12 @@ const KEY_PIN_HASH = 'em.pin_hash';
 const KEY_PIN_SALT = 'em.pin_salt';
 const KEY_PIN_LEN = 'em.pin_len';
 const KEY_BIO_ENABLED = 'em.bio_enabled';
+// Plaintext PIN kept ONLY so biometric unlock can decrypt/encrypt Drive backups
+// (the PIN is the backup encryption key, which biometrics cannot derive). It is
+// held in the Keystore-backed SecureStore and released solely after a successful
+// biometric check. It is written only when the user has biometrics enabled and
+// is wiped whenever biometrics are turned off or the PIN is cleared.
+const KEY_BACKUP_PIN = 'em.backup_pin';
 const KEY_FAIL_COUNT = 'em.pin_fail_count';
 const KEY_LOCK_UNTIL = 'em.pin_lock_until';
 
@@ -154,6 +160,7 @@ export async function clearPin(): Promise<void> {
   await SecureStore.deleteItemAsync(KEY_PIN_SALT);
   await SecureStore.deleteItemAsync(KEY_PIN_LEN);
   await SecureStore.deleteItemAsync(KEY_BIO_ENABLED);
+  await SecureStore.deleteItemAsync(KEY_BACKUP_PIN);
   await resetLockout();
 }
 
@@ -163,6 +170,8 @@ export async function isBiometricEnabled(): Promise<boolean> {
 
 export async function setBiometricEnabled(enabled: boolean): Promise<void> {
   await SecureStore.setItemAsync(KEY_BIO_ENABLED, enabled ? '1' : '0');
+  // Turning biometrics off must not leave the plaintext backup PIN behind.
+  if (!enabled) await SecureStore.deleteItemAsync(KEY_BACKUP_PIN);
 }
 
 export async function isBiometricAvailable(): Promise<boolean> {
@@ -184,4 +193,32 @@ export async function authenticateBiometric(): Promise<boolean> {
 export async function getPinForBackup(): Promise<{ salt: string } | null> {
   const salt = await SecureStore.getItemAsync(KEY_PIN_SALT);
   return salt ? { salt } : null;
+}
+
+/**
+ * Remember the plaintext PIN so future Drive backups/restores can be unlocked
+ * with biometrics. No-op unless biometrics are enabled, so the PIN is never
+ * persisted for users who haven't opted in.
+ */
+export async function rememberBackupPin(pin: string): Promise<void> {
+  if (!(await isBiometricEnabled())) return;
+  await SecureStore.setItemAsync(KEY_BACKUP_PIN, pin);
+}
+
+/** True when a biometric shortcut is usable for backup/restore right now. */
+export async function canUseBiometricForBackup(): Promise<boolean> {
+  if (!(await isBiometricEnabled())) return false;
+  if (!(await isBiometricAvailable())) return false;
+  return !!(await SecureStore.getItemAsync(KEY_BACKUP_PIN));
+}
+
+/**
+ * Prompt for biometrics and, on success, return the stored backup PIN. Returns
+ * null if biometrics fail/cancel or no PIN has been remembered yet.
+ */
+export async function getBackupPinWithBiometric(): Promise<string | null> {
+  if (!(await SecureStore.getItemAsync(KEY_BACKUP_PIN))) return null;
+  const ok = await authenticateBiometric();
+  if (!ok) return null;
+  return SecureStore.getItemAsync(KEY_BACKUP_PIN);
 }

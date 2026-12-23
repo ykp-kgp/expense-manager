@@ -5,7 +5,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { PinKeypad } from '@/components/PinKeypad';
 import { PinDots } from '@/components/PinDots';
-import { setPin, setBiometricEnabled, isBiometricAvailable } from '@/lib/auth';
+import { setPin, setBiometricEnabled, isBiometricAvailable, rememberBackupPin } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
 import { useSettings } from '@/lib/settings-context';
 import { CurrencyChips } from '@/components/CurrencyChips';
@@ -77,6 +77,8 @@ export default function Onboarding() {
         updateMany({ currency, biometricEnabled: bioOn, reminderEnabled: enableReminder, reminderTime: time }),
         setBiometricEnabled(bioOn),
       ]);
+      // Allow biometric-unlocked Drive backups without re-typing the PIN.
+      if (bioOn) await rememberBackupPin(pin);
       await refresh();
       markUnlocked();
       if (enableReminder && notificationsSupported()) {

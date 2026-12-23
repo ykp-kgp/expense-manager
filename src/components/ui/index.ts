@@ -7,3 +7,4 @@ export { LargeTitle } from './Header';
 export { Segmented } from './Segmented';
 export type { SegmentOption } from './Segmented';
 export { SearchField } from './SearchField';
+export { AppDialog } from './AppDialog';
