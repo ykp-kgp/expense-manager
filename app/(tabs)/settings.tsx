@@ -314,7 +314,7 @@ export default function Settings() {
         actions={
           <>
             <Button onPress={() => setPinOpen(false)}>Cancel</Button>
-            <Button onPress={changePin}>Save</Button>
+            <Button mode="contained" onPress={changePin}>Save</Button>
           </>
         }
       >

@@ -204,7 +204,7 @@ export default function BackupScreen() {
         actions={
           <>
             <Button onPress={() => setPinDialog(null)} disabled={busy}>Cancel</Button>
-            <Button onPress={submitPin} disabled={busy || pinInput.length < 4}>
+            <Button mode="contained" onPress={submitPin} disabled={busy || pinInput.length < 4}>
               {pinDialog === 'backup' ? 'Back up' : 'Restore'}
             </Button>
           </>
