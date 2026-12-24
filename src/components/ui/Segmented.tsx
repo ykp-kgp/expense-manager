@@ -3,7 +3,7 @@ import { useAppTheme } from '@/theme';
 import { radius, spacing } from '@/theme/tokens';
 import { AppText } from './Text';
 
-export type SegmentOption<T extends string> = { value: T; label: string };
+type SegmentOption<T extends string> = { value: T; label: string };
 
 /** iOS segmented control: a filled track with a raised selected segment. */
 export function Segmented<T extends string>({
@@ -25,11 +25,7 @@ export function Segmented<T extends string>({
           <Pressable
             key={opt.value}
             onPress={() => onChange(opt.value)}
-            style={[
-              styles.segment,
-              active && { backgroundColor: p.groupedCard },
-              active && ios.isDark ? styles.segmentActiveDark : null,
-            ]}
+            style={[styles.segment, active && { backgroundColor: p.groupedCard }]}
           >
             <AppText
               variant="footnote"
@@ -60,6 +56,4 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.xs + 2,
     borderRadius: radius.sm,
   },
-  // subtle lift for the selected segment (iOS uses a soft shadow)
-  segmentActiveDark: {},
 });

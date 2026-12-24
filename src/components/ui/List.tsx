@@ -56,18 +56,14 @@ export function Section({
   );
 }
 
-export type RowProps = {
+type RowProps = {
   title: string;
   subtitle?: string;
   value?: string;
   icon?: keyof typeof MaterialCommunityIcons.glyphMap;
-  iconColor?: string;
   iconBackground?: string;
   accessory?: 'chevron' | 'none' | ReactNode;
   onPress?: () => void;
-  onLongPress?: () => void;
-  destructive?: boolean;
-  selected?: boolean;
   disabled?: boolean;
   /** Injected by `Section`. */
   isLast?: boolean;
@@ -78,13 +74,9 @@ export function Row({
   subtitle,
   value,
   icon,
-  iconColor,
   iconBackground,
   accessory = 'none',
   onPress,
-  onLongPress,
-  destructive,
-  selected,
   disabled,
   isLast,
 }: RowProps) {
@@ -92,8 +84,6 @@ export function Row({
   const p = ios.palette;
   const hasIcon = !!icon;
   const inset = hasIcon ? ICON_CONTENT_INSET : CONTENT_INSET;
-  const isChevron = accessory === 'chevron' || (!!onPress && accessory === 'chevron');
-  const titleColor = destructive ? p.negative : p.label;
 
   const content = (
     <View style={styles.rowInner}>
@@ -107,12 +97,12 @@ export function Row({
           <MaterialCommunityIcons
             name={icon as any}
             size={17}
-            color={iconColor ?? p.onTint}
+            color={p.onTint}
           />
         </View>
       ) : null}
       <View style={styles.rowText}>
-        <AppText variant="body" color={disabled ? p.tertiaryLabel : titleColor} numberOfLines={1}>
+        <AppText variant="body" color={disabled ? p.tertiaryLabel : p.label} numberOfLines={1}>
           {title}
         </AppText>
         {subtitle ? (
@@ -137,13 +127,10 @@ export function Row({
     <View>
       <Pressable
         onPress={onPress}
-        onLongPress={onLongPress}
         disabled={disabled || !onPress}
         android_ripple={onPress ? { color: p.fill } : undefined}
         style={({ pressed }) => [
           styles.row,
-          { paddingLeft: hasIcon ? CONTENT_INSET : CONTENT_INSET },
-          selected && { backgroundColor: p.selection },
           pressed && onPress ? { backgroundColor: p.fill } : null,
         ]}
       >
@@ -175,7 +162,7 @@ const styles = StyleSheet.create({
   row: {
     minHeight: ROW_MIN_HEIGHT,
     justifyContent: 'center',
-    paddingRight: CONTENT_INSET,
+    paddingHorizontal: CONTENT_INSET,
     paddingVertical: spacing.sm,
   },
   rowInner: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
