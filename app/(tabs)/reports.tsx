@@ -11,6 +11,7 @@ import {
   totalsByCategoryForMonth,
   totalsForLastNMonths,
   type CategoryTotal,
+  type MonthTotal,
 } from '@/lib/queries';
 import { formatCurrency, monthKey } from '@/lib/format';
 import { AppText, Screen, LargeTitle } from '@/components/ui';
@@ -27,7 +28,7 @@ export default function Reports() {
   const [month, setMonth] = useState<Date>(new Date());
   const [total, setTotal] = useState(0);
   const [byCat, setByCat] = useState<CategoryTotal[]>([]);
-  const [last6, setLast6] = useState<Array<{ month: string; total: number }>>([]);
+  const [last6, setLast6] = useState<MonthTotal[]>([]);
 
   const load = useCallback(async () => {
     const [t, c, b] = await Promise.all([

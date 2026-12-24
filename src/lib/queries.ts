@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
-import { format, parseISO, startOfMonth, endOfMonth, subMonths } from 'date-fns';
+import { format, parseISO, subMonths } from 'date-fns';
 import { getDb, getRawDb, schema } from '@/db';
+import { monthRange } from './format';
 import type { NewExpense, Expense, NewBudget, NewRecurringRule } from '@/db/schema';
 
 export type ExpenseWithRefs = Expense & {
@@ -18,33 +19,27 @@ type ExpenseRow = Omit<ExpenseWithRefs, 'createdAt' | 'updatedAt'> & {
 };
 
 export async function listCategories() {
-  const db = getDb();
-  return db.select().from(schema.categories).orderBy(schema.categories.sortOrder);
+  return getDb().select().from(schema.categories).orderBy(schema.categories.sortOrder);
 }
 
 export async function listPaymentMethods() {
-  const db = getDb();
-  return db.select().from(schema.paymentMethods).orderBy(schema.paymentMethods.sortOrder);
+  return getDb().select().from(schema.paymentMethods).orderBy(schema.paymentMethods.sortOrder);
 }
 
 export async function createExpense(input: NewExpense) {
-  const db = getDb();
-  return db.insert(schema.expenses).values(input);
+  return getDb().insert(schema.expenses).values(input);
 }
 
 export async function updateExpense(id: number, input: Partial<NewExpense>) {
-  const db = getDb();
-  return db.update(schema.expenses).set(input).where(eq(schema.expenses.id, id));
+  return getDb().update(schema.expenses).set(input).where(eq(schema.expenses.id, id));
 }
 
 export async function deleteExpense(id: number) {
-  const db = getDb();
-  return db.delete(schema.expenses).where(eq(schema.expenses.id, id));
+  return getDb().delete(schema.expenses).where(eq(schema.expenses.id, id));
 }
 
 export async function getExpense(id: number): Promise<Expense | null> {
-  const db = getDb();
-  const rows = await db.select().from(schema.expenses).where(eq(schema.expenses.id, id)).limit(1);
+  const rows = await getDb().select().from(schema.expenses).where(eq(schema.expenses.id, id)).limit(1);
   return rows[0] ?? null;
 }
 
@@ -96,12 +91,9 @@ export async function listExpenses(filter: ExpenseFilter = {}): Promise<ExpenseW
   }));
 }
 
-export async function monthTotal(month: Date | string = new Date()): Promise<number> {
-  const m = typeof month === 'string' ? parseISO(month + '-01') : month;
-  const start = format(startOfMonth(m), 'yyyy-MM-dd');
-  const end = format(endOfMonth(m), 'yyyy-MM-dd');
-  const sqlite = getRawDb();
-  const row = await sqlite.getFirstAsync<{ total: number | null }>(
+export async function monthTotal(month: Date = new Date()): Promise<number> {
+  const { start, end } = monthRange(month);
+  const row = await getRawDb().getFirstAsync<{ total: number | null }>(
     'SELECT SUM(amount) AS total FROM expenses WHERE date >= ? AND date <= ?',
     [start, end]
   );
@@ -120,14 +112,9 @@ export type CategoryTotal = {
   total: number;
 };
 
-export async function totalsByCategoryForMonth(
-  month: Date | string = new Date()
-): Promise<CategoryTotal[]> {
-  const m = typeof month === 'string' ? parseISO(month + '-01') : month;
-  const start = format(startOfMonth(m), 'yyyy-MM-dd');
-  const end = format(endOfMonth(m), 'yyyy-MM-dd');
-  const sqlite = getRawDb();
-  const rows = await sqlite.getAllAsync<CategoryTotal & { total: number | null }>(
+export async function totalsByCategoryForMonth(month: Date): Promise<CategoryTotal[]> {
+  const { start, end } = monthRange(month);
+  return getRawDb().getAllAsync<CategoryTotal>(
     `SELECT c.id AS categoryId, c.name AS name, c.color AS color, c.icon AS icon,
             COALESCE(SUM(e.amount), 0) AS total
      FROM categories c
@@ -136,49 +123,30 @@ export async function totalsByCategoryForMonth(
      ORDER BY total DESC, c.sort_order ASC`,
     [start, end]
   );
-  return rows.map((r) => ({
-    categoryId: r.categoryId,
-    name: r.name,
-    color: r.color,
-    icon: r.icon,
-    total: r.total ?? 0,
-  }));
 }
 
-export async function totalsForLastNMonths(
-  n: number
-): Promise<Array<{ month: string; total: number }>> {
-  const sqlite = getRawDb();
-  const result: Array<{ month: string; total: number }> = [];
-  for (let i = n - 1; i >= 0; i--) {
-    const d = subMonths(new Date(), i);
-    const start = format(startOfMonth(d), 'yyyy-MM-dd');
-    const end = format(endOfMonth(d), 'yyyy-MM-dd');
-    const row = await sqlite.getFirstAsync<{ total: number | null }>(
-      'SELECT SUM(amount) AS total FROM expenses WHERE date >= ? AND date <= ?',
-      [start, end]
-    );
-    result.push({ month: format(d, 'MMM'), total: row?.total ?? 0 });
-  }
-  return result;
+export type MonthTotal = { month: string; total: number };
+
+export async function totalsForLastNMonths(n: number): Promise<MonthTotal[]> {
+  const months = Array.from({ length: n }, (_, i) => subMonths(new Date(), n - 1 - i));
+  return Promise.all(
+    months.map(async (d) => ({ month: format(d, 'MMM'), total: await monthTotal(d) }))
+  );
 }
 
 // ===== Budgets =====
 
-export async function upsertBudget(input: NewBudget) {
-  const sqlite = getRawDb();
-  const catKey = input.categoryId ?? null;
-  await sqlite.runAsync(
+export async function upsertBudget({ categoryId = null, month, amount }: NewBudget) {
+  await getRawDb().runAsync(
     `INSERT INTO budgets (category_id, month, amount) VALUES (?, ?, ?)
      ON CONFLICT(IFNULL(category_id, -1), month)
      DO UPDATE SET amount = excluded.amount`,
-    [catKey, input.month, input.amount]
+    [categoryId, month, amount]
   );
 }
 
 export async function deleteBudget(id: number) {
-  const db = getDb();
-  return db.delete(schema.budgets).where(eq(schema.budgets.id, id));
+  return getDb().delete(schema.budgets).where(eq(schema.budgets.id, id));
 }
 
 export type BudgetProgress = {
@@ -192,11 +160,8 @@ export type BudgetProgress = {
 };
 
 export async function budgetProgressForMonth(month: string): Promise<BudgetProgress[]> {
-  const sqlite = getRawDb();
-  const start = month + '-01';
-  const m = parseISO(start);
-  const end = format(endOfMonth(m), 'yyyy-MM-dd');
-  const rows = await sqlite.getAllAsync<BudgetProgress>(
+  const { start, end } = monthRange(parseISO(`${month}-01`));
+  return getRawDb().getAllAsync<BudgetProgress>(
     `SELECT b.id, b.category_id AS categoryId, b.amount,
             c.name AS categoryName, c.color AS categoryColor, c.icon AS categoryIcon,
             COALESCE((
@@ -210,15 +175,6 @@ export async function budgetProgressForMonth(month: string): Promise<BudgetProgr
      ORDER BY (b.category_id IS NULL) DESC, c.sort_order ASC`,
     [start, end, month]
   );
-  return rows.map((r) => ({
-    id: r.id,
-    categoryId: r.categoryId,
-    categoryName: r.categoryName,
-    categoryColor: r.categoryColor,
-    categoryIcon: r.categoryIcon,
-    amount: r.amount,
-    spent: r.spent,
-  }));
 }
 
 // ===== Recurring =====
@@ -247,8 +203,7 @@ export type RecurringRuleRow = {
 };
 
 export async function listRecurringRules(): Promise<RecurringRuleRow[]> {
-  const sqlite = getRawDb();
-  return sqlite.getAllAsync<RecurringRuleRow>(
+  return getRawDb().getAllAsync<RecurringRuleRow>(
     `SELECT r.*, c.name AS categoryName, c.icon AS categoryIcon, c.color AS categoryColor,
             p.name AS paymentMethodName
      FROM recurring_rules r
@@ -259,39 +214,33 @@ export async function listRecurringRules(): Promise<RecurringRuleRow[]> {
 }
 
 export async function createRecurringRule(input: NewRecurringRule) {
-  const db = getDb();
-  return db.insert(schema.recurringRules).values(input);
+  return getDb().insert(schema.recurringRules).values(input);
 }
 
 export async function updateRecurringRule(id: number, input: Partial<NewRecurringRule>) {
-  const db = getDb();
-  return db
+  return getDb()
     .update(schema.recurringRules)
     .set(input)
     .where(eq(schema.recurringRules.id, id));
 }
 
 export async function deleteRecurringRule(id: number) {
-  const db = getDb();
-  return db.delete(schema.recurringRules).where(eq(schema.recurringRules.id, id));
+  return getDb().delete(schema.recurringRules).where(eq(schema.recurringRules.id, id));
 }
 
 // ===== Full-dataset readers (for backup/export) =====
 
 /** All expense rows, unjoined, for serialization. */
 export async function listAllExpenses(): Promise<Expense[]> {
-  const db = getDb();
-  return db.select().from(schema.expenses).orderBy(schema.expenses.id);
+  return getDb().select().from(schema.expenses).orderBy(schema.expenses.id);
 }
 
 /** All budgets across every month. */
 export async function listAllBudgets() {
-  const db = getDb();
-  return db.select().from(schema.budgets).orderBy(schema.budgets.id);
+  return getDb().select().from(schema.budgets).orderBy(schema.budgets.id);
 }
 
 /** All recurring rules (active and inactive), unjoined. */
 export async function listAllRecurringRules() {
-  const db = getDb();
-  return db.select().from(schema.recurringRules).orderBy(schema.recurringRules.id);
+  return getDb().select().from(schema.recurringRules).orderBy(schema.recurringRules.id);
 }
