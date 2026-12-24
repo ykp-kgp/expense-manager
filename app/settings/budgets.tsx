@@ -69,7 +69,7 @@ export default function BudgetsScreen() {
     load();
   };
 
-  const atCurrentMonth = monthKey(month) === monthKey(new Date());
+  const atCurrentMonth = monthKey(month) === monthKey();
   const currencySymbol = CURRENCY_SYMBOLS[settings.currency] ?? settings.currency;
 
   return (

@@ -14,6 +14,7 @@ import {
   ensureNotificationPermission,
   notificationsSupported,
 } from '@/lib/notifications';
+import { toHHMM } from '@/lib/format';
 import { AppText, Segmented } from '@/components/ui';
 import { useAppTheme } from '@/theme';
 import { radius, spacing } from '@/theme/tokens';
@@ -70,7 +71,7 @@ export default function Onboarding() {
   const finish = async () => {
     setBusy(true);
     try {
-      const time = `${String(reminderHour).padStart(2, '0')}:00`;
+      const time = toHHMM(reminderHour, 0);
       const [, bioAvail] = await Promise.all([setPin(pin), isBiometricAvailable()]);
       const bioOn = enableBiometric && bioAvail;
       await Promise.all([

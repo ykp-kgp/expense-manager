@@ -3,14 +3,14 @@ import { StyleSheet, Platform, Pressable, View } from 'react-native';
 import { TextInput, Button } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { format, parseISO } from 'date-fns';
+import { parseISO } from 'date-fns';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { CategoryGrid } from '@/components/CategoryGrid';
 import { PaymentMethodChips } from '@/components/PaymentMethodChips';
 import { useDb } from '@/lib/db-context';
 import { createRecurringRule, updateRecurringRule, listRecurringRules } from '@/lib/queries';
 import { materializeRecurring, nextRunFromStart } from '@/lib/recurring';
-import { todayISO } from '@/lib/format';
+import { formatDate, toISODate, todayISO } from '@/lib/format';
 import { AppText, Screen, Segmented } from '@/components/ui';
 import { useAppTheme } from '@/theme';
 import { radius, spacing } from '@/theme/tokens';
@@ -124,7 +124,7 @@ export default function RecurringEdit() {
         >
           <MaterialCommunityIcons name="calendar" size={20} color={p.tint} />
           <AppText variant="body" style={{ flex: 1 }}>Start date</AppText>
-          <AppText variant="body" tone="secondary">{format(parseISO(startDate), 'd MMM yyyy')}</AppText>
+          <AppText variant="body" tone="secondary">{formatDate(startDate)}</AppText>
         </Pressable>
         {showDate ? (
           <DateTimePicker
@@ -132,7 +132,7 @@ export default function RecurringEdit() {
             mode="date"
             onChange={(_, d) => {
               setShowDate(Platform.OS === 'ios');
-              if (d) setStartDate(format(d, 'yyyy-MM-dd'));
+              if (d) setStartDate(toISODate(d));
             }}
           />
         ) : null}

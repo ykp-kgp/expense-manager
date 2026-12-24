@@ -6,12 +6,11 @@ import { AppText } from '@/components/ui';
 import { WheelPicker } from '@/components/ui/WheelPicker';
 import { useAppTheme } from '@/theme';
 import { radius, spacing } from '@/theme/tokens';
-import { parseHHMM, systemUsesHour12, toHHMM } from '@/lib/format';
+import { pad2, parseHHMM, systemUsesHour12, toHHMM } from '@/lib/format';
 
 const ITEM_H = 52;
 const VISIBLE = 5;
 
-const pad2 = (n: number) => String(n).padStart(2, '0');
 const to12 = (h24: number) => ({ h12: ((h24 + 11) % 12) + 1, period: (h24 < 12 ? 'AM' : 'PM') as 'AM' | 'PM' });
 // 12:00 AM -> 0, 12:00 PM -> 12, 1 PM -> 13, 11:59 PM -> 23
 const from12 = (h12: number, period: 'AM' | 'PM') => (period === 'AM' ? h12 % 12 : (h12 % 12) + 12);

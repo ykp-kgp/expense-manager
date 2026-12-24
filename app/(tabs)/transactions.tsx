@@ -4,12 +4,12 @@ import { Menu } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { format, parseISO } from 'date-fns';
+import { format } from 'date-fns';
 import { useDb } from '@/lib/db-context';
 import { useSettings } from '@/lib/settings-context';
 import { listExpenses, deleteExpense, type ExpenseWithRefs } from '@/lib/queries';
 import { ExpenseRow } from '@/components/ExpenseRow';
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, formatDate, plural } from '@/lib/format';
 import { AppText, LargeTitle, Segmented, SearchField } from '@/components/ui';
 import { useAppTheme } from '@/theme';
 import { radius, spacing } from '@/theme/tokens';
@@ -85,7 +85,7 @@ export default function Transactions() {
     return Array.from(map.entries())
       .sort(([a], [b]) => (a < b ? 1 : -1))
       .map(([date, data]) => ({
-        title: format(parseISO(date), 'EEEE, d MMMM'),
+        title: formatDate(date, 'EEEE, d MMMM'),
         total: data.reduce((s, x) => s + x.amount, 0),
         data,
       }));
@@ -104,7 +104,7 @@ export default function Transactions() {
   };
 
   const deleteSelected = () => {
-    Alert.alert(`Delete ${selected.size} expense${selected.size === 1 ? '' : 's'}?`, 'This cannot be undone.', [
+    Alert.alert(`Delete ${plural(selected.size, 'expense')}?`, 'This cannot be undone.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',

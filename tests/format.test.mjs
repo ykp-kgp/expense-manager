@@ -28,3 +28,16 @@ test('times', () => {
     ['12:00 AM', '11:00 AM', '12:00 PM', '1:00 PM', '11:00 PM']
   );
 });
+
+test('shared helpers', () => {
+  assert.deepEqual(f.monthRange(new Date(2024, 1, 29, 23)), { start: '2024-02-01', end: '2024-02-29' });
+  assert.equal(f.toISODate(new Date(2026, 0, 5)), '2026-01-05');
+  assert.deepEqual([0, 1, 2].map((n) => f.plural(n, 'attempt')), ['0 attempts', '1 attempt', '2 attempts']);
+  assert.deepEqual(
+    ['', '.', '12', '12.', '1,234.567', '1.2.3.4', 'a1b.c5', '-5'].map(f.sanitizeAmount),
+    ['', '.', '12', '12.', '1234.56', '1.23', '1.5', '5']
+  );
+  assert.equal(f.errorMessage(new Error('boom'), 'fallback'), 'boom');
+  assert.equal(f.errorMessage('text'), 'text');
+  assert.equal(f.errorMessage(undefined, 'fallback'), 'fallback');
+});

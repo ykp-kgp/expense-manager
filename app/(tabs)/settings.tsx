@@ -13,6 +13,7 @@ import {
   parseHHMM,
   systemUsesHour12,
   formatTimeLabel,
+  errorMessage,
 } from '@/lib/format';
 import {
   cancelDailyReminder,
@@ -114,16 +115,16 @@ export default function Settings() {
   const exportCsv = async () => {
     try {
       await shareFile(await exportExpensesCsv(), 'text/csv');
-    } catch (e: any) {
-      Alert.alert('Export failed', e?.message ?? String(e));
+    } catch (e) {
+      Alert.alert('Export failed', errorMessage(e));
     }
   };
 
   const exportJson = async () => {
     try {
       await shareFile(await exportExpensesJson(), 'application/json');
-    } catch (e: any) {
-      Alert.alert('Export failed', e?.message ?? String(e));
+    } catch (e) {
+      Alert.alert('Export failed', errorMessage(e));
     }
   };
 

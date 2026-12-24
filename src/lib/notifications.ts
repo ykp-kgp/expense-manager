@@ -1,5 +1,6 @@
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { Platform } from 'react-native';
+import { plural } from './format';
 
 const REMINDER_ID_KEY = 'em.reminder.daily';
 
@@ -99,7 +100,7 @@ export async function notifyRecurringMaterialized(count: number) {
   await Notifications.scheduleNotificationAsync({
     content: {
       title: 'Recurring expenses logged',
-      body: `${count} recurring expense${count === 1 ? '' : 's'} were auto-added.`,
+      body: `${plural(count, 'recurring expense')} were auto-added.`,
       data: { kind: 'recurring' },
     },
     trigger: null,

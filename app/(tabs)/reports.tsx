@@ -63,7 +63,7 @@ export default function Reports() {
         </AppText>
       ) : null,
   }));
-  const atCurrentMonth = monthKey(month) === monthKey(new Date());
+  const atCurrentMonth = monthKey(month) === monthKey();
 
   return (
     <Screen scroll padded={false}>

@@ -17,13 +17,13 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { format, parseISO } from 'date-fns';
+import { parseISO } from 'date-fns';
 import { CategoryGrid } from '@/components/CategoryGrid';
 import { PaymentMethodChips } from '@/components/PaymentMethodChips';
 import { useDb } from '@/lib/db-context';
 import { useSettings } from '@/lib/settings-context';
 import { createExpense, deleteExpense, getExpense, updateExpense } from '@/lib/queries';
-import { CURRENCY_SYMBOLS, todayISO } from '@/lib/format';
+import { CURRENCY_SYMBOLS, formatDate, sanitizeAmount, toISODate, todayISO } from '@/lib/format';
 import { AppText } from '@/components/ui';
 import { useAppTheme } from '@/theme';
 import { radius, spacing } from '@/theme/tokens';
@@ -102,19 +102,6 @@ export default function AddExpenseScreen() {
     const v = parseFloat(amount);
     return isNaN(v) ? 0 : v;
   }, [amount]);
-
-  // Keep the native decimal keyboard honest: digits plus a single decimal
-  // point, capped at two decimal places.
-  const handleAmountChange = (text: string) => {
-    let cleaned = text.replace(/[^0-9.]/g, '');
-    const dot = cleaned.indexOf('.');
-    if (dot !== -1) {
-      const intPart = cleaned.slice(0, dot);
-      const decPart = cleaned.slice(dot + 1).replace(/\./g, '').slice(0, 2);
-      cleaned = `${intPart}.${decPart}`;
-    }
-    setAmount(cleaned);
-  };
 
   const pickImage = async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -213,7 +200,7 @@ export default function AddExpenseScreen() {
             <RNTextInput
               ref={amountRef}
               value={amount}
-              onChangeText={handleAmountChange}
+              onChangeText={(text) => setAmount(sanitizeAmount(text))}
               keyboardType="decimal-pad"
               placeholder="0"
               placeholderTextColor={p.tertiaryLabel}
@@ -236,7 +223,7 @@ export default function AddExpenseScreen() {
           >
             <MaterialCommunityIcons name="calendar" size={20} color={p.tint} />
             <AppText variant="body" style={{ flex: 1 }}>Date</AppText>
-            <AppText variant="body" tone="secondary">{format(parseISO(date), 'd MMM yyyy')}</AppText>
+            <AppText variant="body" tone="secondary">{formatDate(date)}</AppText>
           </Pressable>
           {showDate ? (
             <DateTimePicker
@@ -245,7 +232,7 @@ export default function AddExpenseScreen() {
               maximumDate={new Date()}
               onChange={(_, d) => {
                 setShowDate(Platform.OS === 'ios');
-                if (d) setDate(format(d, 'yyyy-MM-dd'));
+                if (d) setDate(toISODate(d));
               }}
             />
           ) : null}

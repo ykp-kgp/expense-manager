@@ -8,6 +8,7 @@ import { AppText } from '@/components/ui';
 import { useAppTheme } from '@/theme';
 import { spacing } from '@/theme/tokens';
 import { useAuth } from '@/lib/auth-context';
+import { pad2, plural } from '@/lib/format';
 import {
   verifyPin,
   verifyPinWithLockout,
@@ -26,7 +27,7 @@ function formatCountdown(ms: number): string {
   const total = Math.ceil(ms / 1000);
   const m = Math.floor(total / 60);
   const s = total % 60;
-  return m > 0 ? `${m}m ${String(s).padStart(2, '0')}s` : `${s}s`;
+  return m > 0 ? `${m}m ${pad2(s)}s` : `${s}s`;
 }
 
 export default function Lock() {
@@ -64,9 +65,7 @@ export default function Lock() {
     } else {
       setError(
         res.attemptsRemaining > 0
-          ? `Incorrect PIN. ${res.attemptsRemaining} attempt${
-              res.attemptsRemaining === 1 ? '' : 's'
-            } left.`
+          ? `Incorrect PIN. ${plural(res.attemptsRemaining, 'attempt')} left.`
           : 'Incorrect PIN.'
       );
     }
@@ -147,7 +146,7 @@ export default function Lock() {
     : error
       ? error
       : attemptsRemaining != null && attemptsRemaining < 3
-        ? `${attemptsRemaining} attempt${attemptsRemaining === 1 ? '' : 's'} left before lockout.`
+        ? `${plural(attemptsRemaining, 'attempt')} left before lockout.`
         : null;
 
   return (

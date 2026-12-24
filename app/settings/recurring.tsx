@@ -3,11 +3,10 @@ import { View, StyleSheet, Pressable, Alert } from 'react-native';
 import { Switch } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { format, parseISO } from 'date-fns';
 import { listRecurringRules, deleteRecurringRule, updateRecurringRule } from '@/lib/queries';
 import { useDb } from '@/lib/db-context';
 import { useSettings } from '@/lib/settings-context';
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, formatDate } from '@/lib/format';
 import { AppText, Screen } from '@/components/ui';
 import { useAppTheme } from '@/theme';
 import { radius, spacing } from '@/theme/tokens';
@@ -93,7 +92,7 @@ export default function RecurringList() {
                     {item.categoryName} · {formatCurrency(item.amount, settings.currency)}
                   </AppText>
                   <AppText variant="footnote" tone="secondary" numberOfLines={1}>
-                    {capitalize(item.frequency)} • next {format(parseISO(item.next_run_date), 'd MMM yyyy')}
+                    {capitalize(item.frequency)} • next {formatDate(item.next_run_date)}
                   </AppText>
                 </View>
                 <Switch

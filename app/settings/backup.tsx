@@ -6,7 +6,6 @@ import {
   ActivityIndicator,
 } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { format, parseISO } from 'date-fns';
 import {
   isDriveConnected,
   connectDrive,
@@ -21,9 +20,12 @@ import {
   rememberBackupPin,
 } from '@/lib/auth';
 import { useDb } from '@/lib/db-context';
+import { errorMessage, formatDate } from '@/lib/format';
 import { AppText, Screen, Card, AppDialog } from '@/components/ui';
 import { useAppTheme } from '@/theme';
 import { radius, spacing } from '@/theme/tokens';
+
+const BACKUP_DATE_FORMAT = 'd MMM yyyy, HH:mm';
 
 export default function BackupScreen() {
   const { ios } = useAppTheme();
@@ -52,8 +54,8 @@ export default function BackupScreen() {
     setError(null);
     try {
       if (await connectDrive()) await refresh();
-    } catch (e: any) {
-      setError(e?.message ?? 'Failed to connect Drive.');
+    } catch (e) {
+      setError(errorMessage(e, 'Failed to connect Drive.'));
     } finally {
       setBusy(false);
     }
@@ -98,7 +100,7 @@ export default function BackupScreen() {
         bump();
         Alert.alert(
           'Restore complete',
-          `${r.expenseCount} expenses restored from backup taken ${format(parseISO(r.exportedAt), 'd MMM yyyy, HH:mm')}.`
+          `${r.expenseCount} expenses restored from backup taken ${formatDate(r.exportedAt, BACKUP_DATE_FORMAT)}.`
         );
       }
       // The op succeeded, so this PIN is correct — remember it for biometrics
@@ -107,8 +109,8 @@ export default function BackupScreen() {
       setBioReady(await canUseBiometricForBackup());
       setPinDialog(null);
       setPinInput('');
-    } catch (e: any) {
-      setError(e?.message ?? 'Operation failed.');
+    } catch (e) {
+      setError(errorMessage(e, 'Operation failed.'));
     } finally {
       setBusy(false);
     }
@@ -138,7 +140,7 @@ export default function BackupScreen() {
               </AppText>
               {lastBackup ? (
                 <AppText variant="footnote" tone="secondary">
-                  Last backup {format(parseISO(lastBackup), 'd MMM yyyy, HH:mm')}
+                  Last backup {formatDate(lastBackup, BACKUP_DATE_FORMAT)}
                 </AppText>
               ) : null}
             </View>
