@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   View,
   ScrollView,
@@ -14,34 +14,17 @@ import { Button, TextInput } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
-import * as FileSystem from 'expo-file-system/legacy';
 import { DateField } from '@/components/DateField';
 import { IconChips } from '@/components/IconChips';
 import { confirmDelete } from '@/lib/confirm';
 import { useDb } from '@/lib/db-context';
 import { useSettings } from '@/lib/settings-context';
 import { createExpense, deleteExpense, getExpense, updateExpense } from '@/lib/queries';
+import { deleteReceipt, saveReceipt } from '@/lib/receipts';
 import { CURRENCY_SYMBOLS, sanitizeAmount, todayISO } from '@/lib/format';
 import { AppText, Eyebrow } from '@/components/ui';
 import { useAppTheme } from '@/theme';
 import { radius, spacing } from '@/theme/tokens';
-
-const RECEIPTS_DIR = FileSystem.documentDirectory + 'receipts/';
-
-async function ensureReceiptsDir() {
-  const info = await FileSystem.getInfoAsync(RECEIPTS_DIR);
-  if (!info.exists) await FileSystem.makeDirectoryAsync(RECEIPTS_DIR, { intermediates: true });
-}
-
-// Resolve a safe, lowercase image extension for a picked asset. Falls back to
-// jpg so the destination is always a valid, openable file path.
-function extFor(asset: ImagePicker.ImagePickerAsset): string {
-  const fromMime = asset.mimeType?.split('/')[1];
-  const fromName = asset.fileName?.includes('.') ? asset.fileName.split('.').pop() : undefined;
-  const raw = (fromMime || fromName || 'jpg').toLowerCase();
-  const clean = raw.replace(/[^a-z0-9]/g, '');
-  return clean === 'jpeg' ? 'jpg' : clean || 'jpg';
-}
 
 export default function AddExpenseScreen() {
   const { ios } = useAppTheme();
@@ -95,11 +78,6 @@ export default function AddExpenseScreen() {
     if (paymentMethodId == null && paymentMethods.length) setPaymentMethodId(paymentMethods[0].id);
   }, [loaded, editingId, categories, paymentMethods, categoryId, paymentMethodId]);
 
-  const numericAmount = useMemo(() => {
-    const v = parseFloat(amount);
-    return isNaN(v) ? 0 : v;
-  }, [amount]);
-
   const pickImage = async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
@@ -109,30 +87,20 @@ export default function AddExpenseScreen() {
     const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7 });
     if (res.canceled || !res.assets?.length) return;
     try {
-      await ensureReceiptsDir();
-      const asset = res.assets[0];
-      // Gallery URIs on Android are often `content://...` with no usable
-      // extension, so never derive it from the raw URI (that produced broken
-      // filenames and a failed copy). Prefer the mime type / file name instead.
-      const dest = `${RECEIPTS_DIR}receipt-${Date.now()}.${extFor(asset)}`;
-      await FileSystem.copyAsync({ from: asset.uri, to: dest });
-      setAttachment(dest);
+      setAttachment(await saveReceipt(res.assets[0]));
     } catch {
       Alert.alert('Could not attach receipt', 'Please try again with a different image.');
     }
   };
 
   const removeAttachment = async () => {
-    if (attachment) {
-      try {
-        await FileSystem.deleteAsync(attachment, { idempotent: true });
-      } catch {}
-    }
+    if (attachment) await deleteReceipt(attachment);
     setAttachment(null);
   };
 
   const save = async () => {
-    if (numericAmount <= 0) {
+    const value = parseFloat(amount) || 0;
+    if (value <= 0) {
       Alert.alert('Enter an amount');
       return;
     }
@@ -141,7 +109,7 @@ export default function AddExpenseScreen() {
     try {
       const now = new Date();
       const payload = {
-        amount: numericAmount,
+        amount: value,
         categoryId,
         paymentMethodId,
         date,
@@ -218,7 +186,7 @@ export default function AddExpenseScreen() {
 
           <Pressable
             onPress={pickImage}
-            style={[styles.dateRow, { backgroundColor: p.groupedCard, marginTop: spacing.md }]}
+            style={[styles.receiptRow, { backgroundColor: p.groupedCard, marginTop: spacing.md }]}
           >
             <MaterialCommunityIcons name="paperclip" size={20} color={p.tint} />
             <AppText variant="body" style={{ flex: 1 }}>
@@ -289,7 +257,7 @@ const styles = StyleSheet.create({
   amountInput: { minWidth: 80, padding: 0, textAlign: 'center' },
   label: { marginTop: spacing.lg, marginBottom: spacing.sm, marginLeft: spacing.lg + spacing.xs },
   inset: { paddingHorizontal: spacing.lg },
-  dateRow: {
+  receiptRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
