@@ -1,29 +1,30 @@
-import { useEffect, useMemo, useState } from 'react';
-import { View, ScrollView, StyleSheet, Image, Alert, Platform, Pressable } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import {
+  View,
+  ScrollView,
+  StyleSheet,
+  Image,
+  Alert,
+  Pressable,
+  ActivityIndicator,
+  Modal,
+  TextInput as RNTextInput,
+} from 'react-native';
 import { Button, TextInput } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
-import * as FileSystem from 'expo-file-system/legacy';
-import DateTimePicker from '@react-native-community/datetimepicker';
-import { format, parseISO } from 'date-fns';
-import { AmountKeypad } from '@/components/AmountKeypad';
-import { CategoryGrid } from '@/components/CategoryGrid';
-import { PaymentMethodChips } from '@/components/PaymentMethodChips';
+import { DateField } from '@/components/DateField';
+import { IconChips } from '@/components/IconChips';
+import { confirmDelete } from '@/lib/confirm';
 import { useDb } from '@/lib/db-context';
 import { useSettings } from '@/lib/settings-context';
 import { createExpense, deleteExpense, getExpense, updateExpense } from '@/lib/queries';
-import { CURRENCY_SYMBOLS, todayISO } from '@/lib/format';
-import { AppText } from '@/components/ui';
+import { deleteReceipt, saveReceipt } from '@/lib/receipts';
+import { CURRENCY_SYMBOLS, sanitizeAmount, todayISO } from '@/lib/format';
+import { AppText, Eyebrow } from '@/components/ui';
 import { useAppTheme } from '@/theme';
 import { radius, spacing } from '@/theme/tokens';
-
-const RECEIPTS_DIR = FileSystem.documentDirectory + 'receipts/';
-
-async function ensureReceiptsDir() {
-  const info = await FileSystem.getInfoAsync(RECEIPTS_DIR);
-  if (!info.exists) await FileSystem.makeDirectoryAsync(RECEIPTS_DIR, { intermediates: true });
-}
 
 export default function AddExpenseScreen() {
   const { ios } = useAppTheme();
@@ -39,21 +40,21 @@ export default function AddExpenseScreen() {
   const [categoryId, setCategoryId] = useState<number | null>(null);
   const [paymentMethodId, setPaymentMethodId] = useState<number | null>(null);
   const [date, setDate] = useState(todayISO());
-  const [showDate, setShowDate] = useState(false);
   const [note, setNote] = useState('');
   const [attachment, setAttachment] = useState<string | null>(null);
+  const [viewerOpen, setViewerOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const amountRef = useRef<RNTextInput>(null);
 
+  // Load the existing expense (edit mode) exactly once. The form stays hidden
+  // until this resolves, so a user tap can never be clobbered by the async read.
   useEffect(() => {
-    if (categoryId == null && categories.length) setCategoryId(categories[0].id);
-    if (paymentMethodId == null && paymentMethods.length) setPaymentMethodId(paymentMethods[0].id);
-  }, [categories, paymentMethods, categoryId, paymentMethodId]);
-
-  useEffect(() => {
+    let cancelled = false;
     (async () => {
       if (editingId) {
         const ex = await getExpense(editingId);
-        if (ex) {
+        if (!cancelled && ex) {
           setAmount(String(ex.amount));
           setCategoryId(ex.categoryId);
           setPaymentMethodId(ex.paymentMethodId);
@@ -62,13 +63,20 @@ export default function AddExpenseScreen() {
           setAttachment(ex.attachmentPath ?? null);
         }
       }
+      if (!cancelled) setLoaded(true);
     })();
+    return () => {
+      cancelled = true;
+    };
   }, [editingId]);
 
-  const numericAmount = useMemo(() => {
-    const v = parseFloat(amount);
-    return isNaN(v) ? 0 : v;
-  }, [amount]);
+  // Apply defaults for NEW expenses only, and only after loading has settled so
+  // we never overwrite a loaded value or the user's selection.
+  useEffect(() => {
+    if (!loaded || editingId) return;
+    if (categoryId == null && categories.length) setCategoryId(categories[0].id);
+    if (paymentMethodId == null && paymentMethods.length) setPaymentMethodId(paymentMethods[0].id);
+  }, [loaded, editingId, categories, paymentMethods, categoryId, paymentMethodId]);
 
   const pickImage = async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -78,25 +86,21 @@ export default function AddExpenseScreen() {
     }
     const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7 });
     if (res.canceled || !res.assets?.length) return;
-    await ensureReceiptsDir();
-    const src = res.assets[0].uri;
-    const ext = src.split('.').pop() ?? 'jpg';
-    const dest = `${RECEIPTS_DIR}receipt-${Date.now()}.${ext}`;
-    await FileSystem.copyAsync({ from: src, to: dest });
-    setAttachment(dest);
+    try {
+      setAttachment(await saveReceipt(res.assets[0]));
+    } catch {
+      Alert.alert('Could not attach receipt', 'Please try again with a different image.');
+    }
   };
 
   const removeAttachment = async () => {
-    if (attachment) {
-      try {
-        await FileSystem.deleteAsync(attachment, { idempotent: true });
-      } catch {}
-    }
+    if (attachment) await deleteReceipt(attachment);
     setAttachment(null);
   };
 
   const save = async () => {
-    if (numericAmount <= 0) {
+    const value = parseFloat(amount) || 0;
+    if (value <= 0) {
       Alert.alert('Enter an amount');
       return;
     }
@@ -105,7 +109,7 @@ export default function AddExpenseScreen() {
     try {
       const now = new Date();
       const payload = {
-        amount: numericAmount,
+        amount: value,
         categoryId,
         paymentMethodId,
         date,
@@ -122,63 +126,54 @@ export default function AddExpenseScreen() {
     }
   };
 
-  const remove = async () => {
+  const remove = () => {
     if (!editingId) return;
-    Alert.alert('Delete expense?', 'This cannot be undone.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          await deleteExpense(editingId);
-          bump();
-          router.back();
-        },
-      },
-    ]);
+    confirmDelete('Delete expense?', async () => {
+      await deleteExpense(editingId);
+      bump();
+      router.back();
+    });
   };
+
+  if (editingId && !loaded) {
+    return (
+      <View style={[styles.flex, styles.center, { backgroundColor: p.background }]}>
+        <ActivityIndicator color={p.tint} />
+      </View>
+    );
+  }
 
   return (
     <View style={[styles.flex, { backgroundColor: p.background }]}>
       <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
         {/* Amount */}
-        <View style={styles.amountBox}>
-          <AppText variant="footnote" tone="secondary" style={styles.eyebrow}>
-            AMOUNT
-          </AppText>
-          <AppText variant="largeTitle" weight="700" style={{ fontSize: 48, lineHeight: 56 }}>
-            {symbol}
-            {amount || '0'}
-          </AppText>
-        </View>
-        <AmountKeypad value={amount} onChange={setAmount} />
+        <Pressable style={styles.amountBox} onPress={() => amountRef.current?.focus()}>
+          <Eyebrow style={{ marginBottom: spacing.xs }}>Amount</Eyebrow>
+          <View style={styles.amountRow}>
+            <AppText weight="700" style={[styles.amountText, { color: p.label }]}>
+              {symbol}
+            </AppText>
+            <RNTextInput
+              ref={amountRef}
+              value={amount}
+              onChangeText={(text) => setAmount(sanitizeAmount(text))}
+              keyboardType="decimal-pad"
+              placeholder="0"
+              placeholderTextColor={p.tertiaryLabel}
+              autoFocus={!editingId}
+              style={[styles.amountText, styles.amountInput, { color: p.label }]}
+            />
+          </View>
+        </Pressable>
 
-        <Label>Category</Label>
-        <CategoryGrid items={categories} selectedId={categoryId} onSelect={setCategoryId} />
+        <Eyebrow style={styles.label}>Category</Eyebrow>
+        <IconChips items={categories} selectedId={categoryId} onSelect={setCategoryId} />
 
-        <Label>Payment method</Label>
-        <PaymentMethodChips items={paymentMethods} selectedId={paymentMethodId} onSelect={setPaymentMethodId} />
+        <Eyebrow style={styles.label}>Payment method</Eyebrow>
+        <IconChips items={paymentMethods} selectedId={paymentMethodId} onSelect={setPaymentMethodId} />
 
         <View style={styles.inset}>
-          <Pressable
-            onPress={() => setShowDate(true)}
-            style={[styles.dateRow, { backgroundColor: p.groupedCard }]}
-          >
-            <MaterialCommunityIcons name="calendar" size={20} color={p.tint} />
-            <AppText variant="body" style={{ flex: 1 }}>Date</AppText>
-            <AppText variant="body" tone="secondary">{format(parseISO(date), 'd MMM yyyy')}</AppText>
-          </Pressable>
-          {showDate ? (
-            <DateTimePicker
-              value={parseISO(date)}
-              mode="date"
-              maximumDate={new Date()}
-              onChange={(_, d) => {
-                setShowDate(Platform.OS === 'ios');
-                if (d) setDate(format(d, 'yyyy-MM-dd'));
-              }}
-            />
-          ) : null}
+          <DateField label="Date" value={date} onChange={setDate} maximumDate={new Date()} />
 
           <TextInput
             label="Note (optional)"
@@ -191,7 +186,7 @@ export default function AddExpenseScreen() {
 
           <Pressable
             onPress={pickImage}
-            style={[styles.dateRow, { backgroundColor: p.groupedCard, marginTop: spacing.md }]}
+            style={[styles.receiptRow, { backgroundColor: p.groupedCard, marginTop: spacing.md }]}
           >
             <MaterialCommunityIcons name="paperclip" size={20} color={p.tint} />
             <AppText variant="body" style={{ flex: 1 }}>
@@ -206,7 +201,13 @@ export default function AddExpenseScreen() {
             )}
           </Pressable>
           {attachment ? (
-            <Image source={{ uri: attachment }} style={styles.preview} resizeMode="cover" />
+            <Pressable onPress={() => setViewerOpen(true)}>
+              <Image source={{ uri: attachment }} style={styles.preview} resizeMode="cover" />
+              <View style={styles.previewHint}>
+                <MaterialCommunityIcons name="magnify-plus-outline" size={16} color="#fff" />
+                <AppText variant="caption1" style={{ color: '#fff' }}>Tap to view</AppText>
+              </View>
+            </Pressable>
           ) : null}
 
           <Button
@@ -226,26 +227,37 @@ export default function AddExpenseScreen() {
           ) : null}
         </View>
       </ScrollView>
-    </View>
-  );
-}
 
-function Label({ children }: { children: string }) {
-  return (
-    <AppText variant="footnote" tone="secondary" style={styles.label}>
-      {children.toUpperCase()}
-    </AppText>
+      <Modal
+        visible={viewerOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setViewerOpen(false)}
+      >
+        <Pressable style={styles.viewerBackdrop} onPress={() => setViewerOpen(false)}>
+          <Pressable style={styles.viewerClose} onPress={() => setViewerOpen(false)} hitSlop={12}>
+            <MaterialCommunityIcons name="close" size={28} color="#fff" />
+          </Pressable>
+          {attachment ? (
+            <Image source={{ uri: attachment }} style={styles.viewerImage} resizeMode="contain" />
+          ) : null}
+        </Pressable>
+      </Modal>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  center: { alignItems: 'center', justifyContent: 'center' },
   container: { paddingVertical: spacing.lg, paddingBottom: spacing.xxxl, gap: spacing.sm },
   amountBox: { alignItems: 'center', paddingVertical: spacing.md },
-  eyebrow: { letterSpacing: 0.5, marginBottom: spacing.xs },
-  label: { marginTop: spacing.lg, marginBottom: spacing.sm, marginLeft: spacing.lg + spacing.xs, letterSpacing: 0.5 },
+  amountRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  amountText: { fontSize: 48, lineHeight: 56, fontWeight: '700' },
+  amountInput: { minWidth: 80, padding: 0, textAlign: 'center' },
+  label: { marginTop: spacing.lg, marginBottom: spacing.sm, marginLeft: spacing.lg + spacing.xs },
   inset: { paddingHorizontal: spacing.lg },
-  dateRow: {
+  receiptRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
@@ -255,6 +267,26 @@ const styles = StyleSheet.create({
   },
   input: { marginTop: spacing.md },
   preview: { width: '100%', height: 180, borderRadius: radius.lg, marginTop: spacing.md },
+  previewHint: {
+    position: 'absolute',
+    bottom: spacing.sm,
+    right: spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 4,
+    borderRadius: radius.sm,
+  },
+  viewerBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.92)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  viewerImage: { width: '100%', height: '100%' },
+  viewerClose: { position: 'absolute', top: 48, right: 24, zIndex: 1 },
   save: { marginTop: spacing.xl, borderRadius: radius.md },
   saveContent: { paddingVertical: spacing.xs },
 });

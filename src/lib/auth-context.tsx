@@ -48,15 +48,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const handler = (next: AppStateStatus) => {
       if (next === 'background' || next === 'inactive') {
         lastBackgroundRef.current = Date.now();
-      } else if (next === 'active') {
-        const last = lastBackgroundRef.current;
-        if (last != null) {
-          const elapsedMs = Date.now() - last;
-          const limitMs = (settings.autoLockMinutes ?? 2) * 60_000;
-          if (elapsedMs >= limitMs) {
-            setState((s) => (s.pinSet ? { ...s, unlocked: false } : s));
-          }
-        }
+        return;
+      }
+      const last = lastBackgroundRef.current;
+      if (next !== 'active' || last == null) return;
+      if (Date.now() - last >= settings.autoLockMinutes * 60_000) {
+        setState((s) => (s.pinSet ? { ...s, unlocked: false } : s));
       }
     };
     const sub = AppState.addEventListener('change', handler);

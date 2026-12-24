@@ -1,14 +1,27 @@
-import { useCallback, useEffect, useState } from 'react';
-import { View, StyleSheet, Pressable, Alert } from 'react-native';
+import { useCallback, useState } from 'react';
+import { View, StyleSheet, Pressable } from 'react-native';
 import { Switch } from 'react-native-paper';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { useFocusEffect, useRouter } from 'expo-router';
-import { format, parseISO } from 'date-fns';
-import { listRecurringRules, deleteRecurringRule, updateRecurringRule } from '@/lib/queries';
+import { useRouter } from 'expo-router';
+import {
+  listRecurringRules,
+  deleteRecurringRule,
+  updateRecurringRule,
+  type RecurringRuleRow,
+} from '@/lib/queries';
+import { confirmDelete } from '@/lib/confirm';
 import { useDb } from '@/lib/db-context';
+import { useReloadOnFocus } from '@/lib/hooks';
 import { useSettings } from '@/lib/settings-context';
-import { formatCurrency } from '@/lib/format';
-import { AppText, Screen } from '@/components/ui';
+import { formatCurrency, formatDate } from '@/lib/format';
+import {
+  AppText,
+  EmptyState,
+  IconTile,
+  Screen,
+  Separator,
+  TintedIconTile,
+  type IconName,
+} from '@/components/ui';
 import { useAppTheme } from '@/theme';
 import { radius, spacing } from '@/theme/tokens';
 
@@ -17,22 +30,14 @@ export default function RecurringList() {
   const p = ios.palette;
   const router = useRouter();
   const { settings } = useSettings();
-  const { ready, version, bump } = useDb();
-  const [rules, setRules] = useState<any[]>([]);
+  const { bump } = useDb();
+  const [rules, setRules] = useState<RecurringRuleRow[]>([]);
 
   const load = useCallback(async () => {
     setRules(await listRecurringRules());
   }, []);
 
-  useEffect(() => {
-    if (ready) load();
-  }, [ready, version, load]);
-
-  useFocusEffect(
-    useCallback(() => {
-      if (ready) load();
-    }, [ready, load])
-  );
+  useReloadOnFocus(load);
 
   const toggleActive = async (id: number, active: boolean) => {
     await updateRecurringRule(id, { active });
@@ -40,17 +45,10 @@ export default function RecurringList() {
   };
 
   const remove = (id: number) => {
-    Alert.alert('Delete recurring rule?', 'This cannot be undone.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          await deleteRecurringRule(id);
-          bump();
-        },
-      },
-    ]);
+    confirmDelete('Delete recurring rule?', async () => {
+      await deleteRecurringRule(id);
+      bump();
+    });
   };
 
   return (
@@ -60,18 +58,17 @@ export default function RecurringList() {
           onPress={() => router.push('/settings/recurring-edit')}
           style={({ pressed }) => [styles.addRow, pressed && { backgroundColor: p.fill }]}
         >
-          <View style={[styles.addIcon, { backgroundColor: p.tint }]}>
-            <MaterialCommunityIcons name="plus" size={18} color={p.onTint} />
-          </View>
+          <IconTile icon="plus" iconSize={18} background={p.tint} />
           <AppText variant="body" tone="tint" weight="600">Add recurring expense</AppText>
         </Pressable>
       </View>
 
       {rules.length === 0 ? (
-        <View style={styles.empty}>
-          <MaterialCommunityIcons name="repeat" size={28} color={p.tertiaryLabel} />
-          <AppText variant="subhead" tone="secondary">No recurring expenses yet.</AppText>
-        </View>
+        <EmptyState
+          icon="repeat"
+          text="No recurring expenses yet."
+          style={{ paddingVertical: spacing.xxxl }}
+        />
       ) : (
         <View style={[styles.card, { backgroundColor: p.groupedCard }]}>
           {rules.map((item, i) => (
@@ -81,19 +78,16 @@ export default function RecurringList() {
                 onLongPress={() => remove(item.id)}
                 style={({ pressed }) => [styles.row, pressed && { backgroundColor: p.fill }]}
               >
-                <View style={[styles.icon, { backgroundColor: (item.categoryColor ?? p.tint) + '1F' }]}>
-                  <MaterialCommunityIcons
-                    name={(item.categoryIcon ?? 'repeat') as any}
-                    size={19}
-                    color={item.categoryColor ?? p.tint}
-                  />
-                </View>
+                <TintedIconTile
+                  icon={(item.categoryIcon ?? 'repeat') as IconName}
+                  color={item.categoryColor ?? p.tint}
+                />
                 <View style={styles.text}>
                   <AppText variant="body" weight="600" numberOfLines={1}>
                     {item.categoryName} · {formatCurrency(item.amount, settings.currency)}
                   </AppText>
                   <AppText variant="footnote" tone="secondary" numberOfLines={1}>
-                    {capitalize(item.frequency)} • next {format(parseISO(item.next_run_date), 'd MMM yyyy')}
+                    {capitalize(item.frequency)} • next {formatDate(item.next_run_date)}
                   </AppText>
                 </View>
                 <Switch
@@ -102,9 +96,7 @@ export default function RecurringList() {
                   color={p.toggleOn}
                 />
               </Pressable>
-              {i < rules.length - 1 ? (
-                <View style={[styles.sep, { backgroundColor: p.separator }]} />
-              ) : null}
+              {i < rules.length - 1 ? <Separator inset={64} /> : null}
             </View>
           ))}
         </View>
@@ -123,11 +115,7 @@ function capitalize(s: string) {
 const styles = StyleSheet.create({
   card: { borderRadius: radius.lg, overflow: 'hidden', marginBottom: spacing.md },
   addRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, minHeight: 50 },
-  addIcon: { width: 29, height: 29, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, minHeight: 60 },
-  icon: { width: 36, height: 36, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center' },
   text: { flex: 1, gap: 1 },
-  sep: { height: StyleSheet.hairlineWidth, marginLeft: 64 },
-  empty: { paddingVertical: spacing.xxxl, alignItems: 'center', gap: spacing.sm },
   hint: { marginLeft: spacing.xs },
 });

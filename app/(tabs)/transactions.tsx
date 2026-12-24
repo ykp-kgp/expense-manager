@@ -1,16 +1,27 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { View, StyleSheet, SectionList, Alert, Pressable } from 'react-native';
+import { useCallback, useMemo, useState } from 'react';
+import { View, StyleSheet, SectionList, Pressable } from 'react-native';
 import { Menu } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useFocusEffect, useRouter } from 'expo-router';
-import { format, parseISO } from 'date-fns';
+import { useRouter } from 'expo-router';
+import { subMonths } from 'date-fns';
+import { confirmDelete } from '@/lib/confirm';
 import { useDb } from '@/lib/db-context';
+import { useReloadOnFocus } from '@/lib/hooks';
 import { useSettings } from '@/lib/settings-context';
 import { listExpenses, deleteExpense, type ExpenseWithRefs } from '@/lib/queries';
 import { ExpenseRow } from '@/components/ExpenseRow';
-import { formatCurrency } from '@/lib/format';
-import { AppText, LargeTitle, Segmented, SearchField } from '@/components/ui';
+import { formatCurrency, formatDate, monthRange, plural } from '@/lib/format';
+import {
+  AddButton,
+  AppText,
+  EmptyState,
+  LargeTitle,
+  SearchField,
+  Segmented,
+  Separator,
+  type IconName,
+} from '@/components/ui';
 import { useAppTheme } from '@/theme';
 import { radius, spacing } from '@/theme/tokens';
 
@@ -23,12 +34,28 @@ const RANGE_OPTIONS = [
   { value: 'all' as const, label: 'All' },
 ];
 
+function datesFor(range: DateRange): { startDate?: string; endDate?: string } {
+  const now = new Date();
+  switch (range) {
+    case 'this_month':
+      return { startDate: monthRange(now).start };
+    case 'last_month': {
+      const { start, end } = monthRange(subMonths(now, 1));
+      return { startDate: start, endDate: end };
+    }
+    case 'last_3_months':
+      return { startDate: monthRange(subMonths(now, 2)).start };
+    case 'all':
+      return {};
+  }
+}
+
 export default function Transactions() {
   const { ios } = useAppTheme();
   const p = ios.palette;
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { categories, paymentMethods, ready, version, bump } = useDb();
+  const { categories, paymentMethods, bump } = useDb();
   const { settings } = useSettings();
 
   const [search, setSearch] = useState('');
@@ -37,43 +64,22 @@ export default function Transactions() {
   const [paymentMethodId, setPaymentMethodId] = useState<number | null>(null);
   const [items, setItems] = useState<ExpenseWithRefs[]>([]);
   const [selected, setSelected] = useState<Set<number>>(new Set());
-  const [catMenu, setCatMenu] = useState(false);
-  const [pmMenu, setPmMenu] = useState(false);
 
-  const filter = useMemo(() => {
-    const now = new Date();
-    let startDate: string | undefined;
-    let endDate: string | undefined;
-    if (range === 'this_month') {
-      startDate = format(new Date(now.getFullYear(), now.getMonth(), 1), 'yyyy-MM-dd');
-    } else if (range === 'last_month') {
-      startDate = format(new Date(now.getFullYear(), now.getMonth() - 1, 1), 'yyyy-MM-dd');
-      endDate = format(new Date(now.getFullYear(), now.getMonth(), 0), 'yyyy-MM-dd');
-    } else if (range === 'last_3_months') {
-      startDate = format(new Date(now.getFullYear(), now.getMonth() - 2, 1), 'yyyy-MM-dd');
-    }
-    return {
-      startDate,
-      endDate,
+  const filter = useMemo(
+    () => ({
+      ...datesFor(range),
       categoryId: categoryId ?? undefined,
       paymentMethodId: paymentMethodId ?? undefined,
       search: search.trim() || undefined,
-    };
-  }, [range, categoryId, paymentMethodId, search]);
+    }),
+    [range, categoryId, paymentMethodId, search]
+  );
 
   const load = useCallback(async () => {
     setItems(await listExpenses(filter));
   }, [filter]);
 
-  useEffect(() => {
-    if (ready) load();
-  }, [ready, version, load]);
-
-  useFocusEffect(
-    useCallback(() => {
-      if (ready) load();
-    }, [ready, load])
-  );
+  useReloadOnFocus(load);
 
   const sections = useMemo(() => {
     const map = new Map<string, ExpenseWithRefs[]>();
@@ -82,13 +88,12 @@ export default function Transactions() {
       list.push(it);
       map.set(it.date, list);
     }
-    return Array.from(map.entries())
-      .sort(([a], [b]) => (a < b ? 1 : -1))
-      .map(([date, data]) => ({
-        title: format(parseISO(date), 'EEEE, d MMMM'),
-        total: data.reduce((s, x) => s + x.amount, 0),
-        data,
-      }));
+    // listExpenses returns newest first, so the groups are already in order.
+    return Array.from(map, ([date, data]) => ({
+      title: formatDate(date, 'EEEE, d MMMM'),
+      total: data.reduce((s, x) => s + x.amount, 0),
+      data,
+    }));
   }, [items]);
 
   const toggleSelect = (id: number) =>
@@ -104,22 +109,12 @@ export default function Transactions() {
   };
 
   const deleteSelected = () => {
-    Alert.alert(`Delete ${selected.size} expense${selected.size === 1 ? '' : 's'}?`, 'This cannot be undone.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          for (const id of selected) await deleteExpense(id);
-          setSelected(new Set());
-          bump();
-        },
-      },
-    ]);
+    confirmDelete(`Delete ${plural(selected.size, 'expense')}?`, async () => {
+      for (const id of selected) await deleteExpense(id);
+      setSelected(new Set());
+      bump();
+    });
   };
-
-  const catLabel = categoryId ? categories.find((c) => c.id === categoryId)?.name ?? 'Category' : 'Category';
-  const pmLabel = paymentMethodId ? paymentMethods.find((m) => m.id === paymentMethodId)?.name ?? 'Method' : 'Method';
 
   return (
     <View style={[styles.flex, { backgroundColor: p.background }]}>
@@ -136,16 +131,7 @@ export default function Transactions() {
       ) : (
         <LargeTitle
           title="Activity"
-          trailing={
-            <Pressable
-              onPress={() => router.push('/modal/add-expense')}
-              hitSlop={10}
-              accessibilityLabel="Add expense"
-              style={({ pressed }) => [styles.addBtn, pressed && { opacity: 0.5 }]}
-            >
-              <MaterialCommunityIcons name="plus" size={26} color={p.tint} />
-            </Pressable>
-          }
+          trailing={<AddButton onPress={() => router.push('/modal/add-expense')} />}
         />
       )}
 
@@ -153,40 +139,22 @@ export default function Transactions() {
         <SearchField value={search} onChangeText={setSearch} placeholder="Search amount or note" />
         <Segmented options={RANGE_OPTIONS} value={range} onChange={setRange} />
         <View style={styles.filterRow}>
-          <Menu
-            visible={catMenu}
-            onDismiss={() => setCatMenu(false)}
-            anchor={
-              <FilterChip
-                label={catLabel}
-                active={categoryId !== null}
-                icon="tag-outline"
-                onPress={() => setCatMenu(true)}
-              />
-            }
-          >
-            <Menu.Item onPress={() => { setCategoryId(null); setCatMenu(false); }} title="All categories" />
-            {categories.map((c) => (
-              <Menu.Item key={c.id} onPress={() => { setCategoryId(c.id); setCatMenu(false); }} title={c.name} />
-            ))}
-          </Menu>
-          <Menu
-            visible={pmMenu}
-            onDismiss={() => setPmMenu(false)}
-            anchor={
-              <FilterChip
-                label={pmLabel}
-                active={paymentMethodId !== null}
-                icon="credit-card-outline"
-                onPress={() => setPmMenu(true)}
-              />
-            }
-          >
-            <Menu.Item onPress={() => { setPaymentMethodId(null); setPmMenu(false); }} title="All methods" />
-            {paymentMethods.map((m) => (
-              <Menu.Item key={m.id} onPress={() => { setPaymentMethodId(m.id); setPmMenu(false); }} title={m.name} />
-            ))}
-          </Menu>
+          <FilterMenu
+            label="Category"
+            allLabel="All categories"
+            icon="tag-outline"
+            items={categories}
+            selectedId={categoryId}
+            onSelect={setCategoryId}
+          />
+          <FilterMenu
+            label="Method"
+            allLabel="All methods"
+            icon="credit-card-outline"
+            items={paymentMethods}
+            selectedId={paymentMethodId}
+            onSelect={setPaymentMethodId}
+          />
         </View>
       </View>
 
@@ -206,10 +174,12 @@ export default function Transactions() {
           </View>
         )}
         ListEmptyComponent={
-          <View style={styles.empty}>
-            <MaterialCommunityIcons name="magnify" size={30} color={p.tertiaryLabel} />
-            <AppText variant="subhead" tone="secondary">No expenses match your filters.</AppText>
-          </View>
+          <EmptyState
+            icon="magnify"
+            iconSize={30}
+            text="No expenses match your filters."
+            style={{ paddingVertical: spacing.xxxl }}
+          />
         }
         renderItem={({ item, index, section }) => {
           const first = index === 0;
@@ -230,12 +200,54 @@ export default function Transactions() {
                 onPress={() => onItemPress(item)}
                 onLongPress={() => toggleSelect(item.id)}
               />
-              {!last ? <View style={[styles.sep, { backgroundColor: p.separator }]} /> : null}
+              {!last ? <Separator inset={64} /> : null}
             </View>
           );
         }}
       />
     </View>
+  );
+}
+
+/** Filter chip that opens a menu of `items` plus an "all" entry. */
+function FilterMenu({
+  label,
+  allLabel,
+  icon,
+  items,
+  selectedId,
+  onSelect,
+}: {
+  label: string;
+  allLabel: string;
+  icon: IconName;
+  items: Array<{ id: number; name: string }>;
+  selectedId: number | null;
+  onSelect: (id: number | null) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const choose = (id: number | null) => {
+    onSelect(id);
+    setOpen(false);
+  };
+  return (
+    <Menu
+      visible={open}
+      onDismiss={() => setOpen(false)}
+      anchor={
+        <FilterChip
+          label={items.find((i) => i.id === selectedId)?.name ?? label}
+          active={selectedId !== null}
+          icon={icon}
+          onPress={() => setOpen(true)}
+        />
+      }
+    >
+      <Menu.Item onPress={() => choose(null)} title={allLabel} />
+      {items.map((i) => (
+        <Menu.Item key={i.id} onPress={() => choose(i.id)} title={i.name} />
+      ))}
+    </Menu>
   );
 }
 
@@ -247,7 +259,7 @@ function FilterChip({
 }: {
   label: string;
   active: boolean;
-  icon: keyof typeof MaterialCommunityIcons.glyphMap;
+  icon: IconName;
   onPress: () => void;
 }) {
   const { ios } = useAppTheme();
@@ -272,7 +284,6 @@ function FilterChip({
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  addBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   selectionBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -303,6 +314,4 @@ const styles = StyleSheet.create({
   itemWrap: { overflow: 'hidden' },
   itemFirst: { borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg },
   itemLast: { borderBottomLeftRadius: radius.lg, borderBottomRightRadius: radius.lg },
-  sep: { height: StyleSheet.hairlineWidth, marginLeft: 64 },
-  empty: { paddingVertical: spacing.xxxl, alignItems: 'center', gap: spacing.sm },
 });

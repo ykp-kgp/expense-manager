@@ -1,28 +1,26 @@
-import { addDays, addMonths, addWeeks, addYears, parseISO, isAfter, format } from 'date-fns';
+import { addDays, addMonths, addWeeks, addYears, isAfter, parseISO } from 'date-fns';
 import { eq } from 'drizzle-orm';
 import { getDb, schema } from '@/db';
+import type { Frequency } from '@/db/schema';
+import { toISODate, todayISO } from './format';
 import { notifyRecurringMaterialized } from './notifications';
 
-function advance(dateStr: string, frequency: string, interval: number): string {
-  const d = parseISO(dateStr);
-  let next: Date;
-  switch (frequency) {
-    case 'daily':
-      next = addDays(d, interval);
-      break;
-    case 'weekly':
-      next = addWeeks(d, interval);
-      break;
-    case 'monthly':
-      next = addMonths(d, interval);
-      break;
-    case 'yearly':
-      next = addYears(d, interval);
-      break;
-    default:
-      next = addMonths(d, 1);
-  }
-  return format(next, 'yyyy-MM-dd');
+const ADD: Record<Frequency, (date: Date, amount: number) => Date> = {
+  daily: addDays,
+  weekly: addWeeks,
+  monthly: addMonths,
+  yearly: addYears,
+};
+
+function advance(dateStr: string, frequency: Frequency, interval: number): string {
+  const date = parseISO(dateStr);
+  const add = ADD[frequency];
+  // An unrecognized frequency in stored data falls back to monthly.
+  return toISODate(add ? add(date, interval) : addMonths(date, 1));
+}
+
+function isPastEnd(dateStr: string, endDate: string | null): boolean {
+  return !!endDate && isAfter(parseISO(dateStr), parseISO(endDate));
 }
 
 /**
@@ -35,9 +33,7 @@ const MAX_OCCURRENCES_PER_RULE = 400;
 
 export async function materializeRecurring(): Promise<number> {
   const db = getDb();
-  const today = format(new Date(), 'yyyy-MM-dd');
-  const todayDate = parseISO(today);
-
+  const today = parseISO(todayISO());
   const rules = await db
     .select()
     .from(schema.recurringRules)
@@ -47,59 +43,44 @@ export async function materializeRecurring(): Promise<number> {
 
   for (const rule of rules) {
     let nextRun = rule.nextRunDate;
-    let producedForRule = 0;
+    let produced = 0;
     while (
-      parseISO(nextRun) <= todayDate &&
-      producedForRule < MAX_OCCURRENCES_PER_RULE
+      parseISO(nextRun) <= today &&
+      produced < MAX_OCCURRENCES_PER_RULE &&
+      !isPastEnd(nextRun, rule.endDate)
     ) {
-      if (rule.endDate && isAfter(parseISO(nextRun), parseISO(rule.endDate))) {
-        break;
-      }
       const now = new Date();
       await db.insert(schema.expenses).values({
         amount: rule.amount,
         categoryId: rule.categoryId,
         paymentMethodId: rule.paymentMethodId,
         date: nextRun,
-        note: rule.note ?? null,
+        note: rule.note,
         attachmentPath: null,
         recurringId: rule.id,
         createdAt: now,
         updatedAt: now,
       });
-      inserted += 1;
-      producedForRule += 1;
+      produced += 1;
       nextRun = advance(nextRun, rule.frequency, rule.intervalCount);
     }
+    inserted += produced;
 
     if (nextRun !== rule.nextRunDate) {
-      const updates: Partial<typeof rule> = { nextRunDate: nextRun };
-      if (rule.endDate && isAfter(parseISO(nextRun), parseISO(rule.endDate))) {
-        updates.active = false;
-      }
       await db
         .update(schema.recurringRules)
-        .set(updates as never)
+        .set({ nextRunDate: nextRun, ...(isPastEnd(nextRun, rule.endDate) && { active: false }) })
         .where(eq(schema.recurringRules.id, rule.id));
     }
   }
 
-  if (inserted > 0) {
-    await notifyRecurringMaterialized(inserted).catch(() => undefined);
-  }
-
+  if (inserted > 0) await notifyRecurringMaterialized(inserted).catch(() => undefined);
   return inserted;
 }
 
-export function nextRunFromStart(
-  startDate: string,
-  frequency: 'daily' | 'weekly' | 'monthly' | 'yearly',
-  interval: number
-): string {
-  const today = parseISO(format(new Date(), 'yyyy-MM-dd'));
+export function nextRunFromStart(startDate: string, frequency: Frequency, interval: number): string {
+  const today = parseISO(todayISO());
   let cur = startDate;
-  while (parseISO(cur) < today) {
-    cur = advance(cur, frequency, interval);
-  }
+  while (parseISO(cur) < today) cur = advance(cur, frequency, interval);
   return cur;
 }

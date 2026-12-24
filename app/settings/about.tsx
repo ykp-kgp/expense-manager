@@ -1,7 +1,7 @@
 import { View, StyleSheet, Linking, Pressable } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
-import { AppText, Screen, Card } from '@/components/ui';
+import { AppText, Card, Eyebrow, Screen } from '@/components/ui';
 import { useAppTheme } from '@/theme';
 import { spacing } from '@/theme/tokens';
 
@@ -66,9 +66,7 @@ export default function About() {
 function Block({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <View style={{ gap: spacing.sm }}>
-      <AppText variant="footnote" tone="secondary" style={styles.blockTitle}>
-        {title.toUpperCase()}
-      </AppText>
+      <Eyebrow style={{ marginLeft: spacing.xs }}>{title}</Eyebrow>
       <Card style={{ gap: spacing.md }}>{children}</Card>
     </View>
   );
@@ -94,6 +92,5 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
   },
   center: { textAlign: 'center', marginTop: spacing.sm },
-  blockTitle: { marginLeft: spacing.xs, letterSpacing: 0.5 },
   contact: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, paddingVertical: spacing.sm },
 });

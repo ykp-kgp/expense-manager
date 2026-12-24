@@ -2,9 +2,9 @@ import { Text as RNText, type TextProps } from 'react-native';
 import { useAppTheme } from '@/theme';
 import { typography, type TypeVariant } from '@/theme/tokens';
 
-type Tone = 'primary' | 'secondary' | 'tertiary' | 'tint' | 'positive' | 'negative' | 'onTint';
+type Tone = 'primary' | 'secondary' | 'tertiary' | 'tint' | 'positive' | 'negative';
 
-export type AppTextProps = TextProps & {
+type AppTextProps = TextProps & {
   variant?: TypeVariant;
   tone?: Tone;
   /** Explicit color overrides `tone`. */
@@ -29,7 +29,6 @@ export function AppText({
     tint: p.tint,
     positive: p.positive,
     negative: p.negative,
-    onTint: p.onTint,
   };
   return (
     <RNText

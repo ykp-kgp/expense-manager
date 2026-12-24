@@ -10,11 +10,12 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useAppTheme } from '@/theme';
 import { radius, spacing } from '@/theme/tokens';
 import { AppText } from './Text';
+import { Eyebrow, ICON_TILE_SIZE, IconTile } from './Primitives';
+import type { IconName } from './icons';
 
-const ICON_TILE = 29;
 const ROW_MIN_HEIGHT = 44;
 const CONTENT_INSET = spacing.lg; // 16
-const ICON_CONTENT_INSET = CONTENT_INSET + ICON_TILE + spacing.md; // text start past an icon
+const ICON_CONTENT_INSET = CONTENT_INSET + ICON_TILE_SIZE + spacing.md; // text start past an icon
 
 /**
  * iOS grouped, inset list section: an optional uppercase header, a rounded
@@ -33,18 +34,16 @@ export function Section({
   style?: StyleProp<ViewStyle>;
 }) {
   const { ios } = useAppTheme();
-  const items = Children.toArray(children).filter(isValidElement);
+  const items = Children.toArray(children).filter((c) => isValidElement<{ isLast?: boolean }>(c));
 
   return (
     <View style={[styles.section, style]}>
       {header ? (
-        <AppText variant="footnote" tone="secondary" style={styles.header}>
-          {header.toUpperCase()}
-        </AppText>
+        <Eyebrow style={styles.header}>{header}</Eyebrow>
       ) : null}
       <View style={[styles.card, { backgroundColor: ios.palette.groupedCard }]}>
         {items.map((child, i) =>
-          cloneElement(child as any, { isLast: i === items.length - 1, key: i })
+          cloneElement(child, { isLast: i === items.length - 1, key: i })
         )}
       </View>
       {footer ? (
@@ -56,18 +55,14 @@ export function Section({
   );
 }
 
-export type RowProps = {
+type RowProps = {
   title: string;
   subtitle?: string;
   value?: string;
-  icon?: keyof typeof MaterialCommunityIcons.glyphMap;
-  iconColor?: string;
+  icon?: IconName;
   iconBackground?: string;
   accessory?: 'chevron' | 'none' | ReactNode;
   onPress?: () => void;
-  onLongPress?: () => void;
-  destructive?: boolean;
-  selected?: boolean;
   disabled?: boolean;
   /** Injected by `Section`. */
   isLast?: boolean;
@@ -78,41 +73,23 @@ export function Row({
   subtitle,
   value,
   icon,
-  iconColor,
   iconBackground,
   accessory = 'none',
   onPress,
-  onLongPress,
-  destructive,
-  selected,
   disabled,
   isLast,
 }: RowProps) {
   const { ios } = useAppTheme();
   const p = ios.palette;
-  const hasIcon = !!icon;
-  const inset = hasIcon ? ICON_CONTENT_INSET : CONTENT_INSET;
-  const isChevron = accessory === 'chevron' || (!!onPress && accessory === 'chevron');
-  const titleColor = destructive ? p.negative : p.label;
+  const inset = icon ? ICON_CONTENT_INSET : CONTENT_INSET;
 
   const content = (
     <View style={styles.rowInner}>
-      {hasIcon ? (
-        <View
-          style={[
-            styles.iconTile,
-            { backgroundColor: iconBackground ?? p.tint },
-          ]}
-        >
-          <MaterialCommunityIcons
-            name={icon as any}
-            size={17}
-            color={iconColor ?? p.onTint}
-          />
-        </View>
+      {icon ? (
+        <IconTile icon={icon} background={iconBackground ?? p.tint} />
       ) : null}
       <View style={styles.rowText}>
-        <AppText variant="body" color={disabled ? p.tertiaryLabel : titleColor} numberOfLines={1}>
+        <AppText variant="body" color={disabled ? p.tertiaryLabel : p.label} numberOfLines={1}>
           {title}
         </AppText>
         {subtitle ? (
@@ -137,13 +114,10 @@ export function Row({
     <View>
       <Pressable
         onPress={onPress}
-        onLongPress={onLongPress}
         disabled={disabled || !onPress}
         android_ripple={onPress ? { color: p.fill } : undefined}
         style={({ pressed }) => [
           styles.row,
-          { paddingLeft: hasIcon ? CONTENT_INSET : CONTENT_INSET },
-          selected && { backgroundColor: p.selection },
           pressed && onPress ? { backgroundColor: p.fill } : null,
         ]}
       >
@@ -161,7 +135,6 @@ const styles = StyleSheet.create({
   header: {
     marginLeft: CONTENT_INSET + spacing.xs,
     marginBottom: spacing.sm,
-    letterSpacing: 0.5,
   },
   footer: {
     marginLeft: CONTENT_INSET + spacing.xs,
@@ -175,17 +148,10 @@ const styles = StyleSheet.create({
   row: {
     minHeight: ROW_MIN_HEIGHT,
     justifyContent: 'center',
-    paddingRight: CONTENT_INSET,
+    paddingHorizontal: CONTENT_INSET,
     paddingVertical: spacing.sm,
   },
   rowInner: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  iconTile: {
-    width: ICON_TILE,
-    height: ICON_TILE,
-    borderRadius: radius.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   rowText: { flex: 1, gap: 1 },
   value: { maxWidth: '55%', textAlign: 'right' },
   separator: { position: 'absolute', bottom: 0, right: 0, height: StyleSheet.hairlineWidth },

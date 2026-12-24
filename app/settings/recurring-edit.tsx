@@ -1,25 +1,18 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, Platform, Pressable, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { TextInput, Button } from 'react-native-paper';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { format, parseISO } from 'date-fns';
-import DateTimePicker from '@react-native-community/datetimepicker';
-import { CategoryGrid } from '@/components/CategoryGrid';
-import { PaymentMethodChips } from '@/components/PaymentMethodChips';
+import { DateField } from '@/components/DateField';
+import { IconChips } from '@/components/IconChips';
 import { useDb } from '@/lib/db-context';
+import type { Frequency } from '@/db/schema';
 import { createRecurringRule, updateRecurringRule, listRecurringRules } from '@/lib/queries';
-import { nextRunFromStart } from '@/lib/recurring';
+import { materializeRecurring, nextRunFromStart } from '@/lib/recurring';
 import { todayISO } from '@/lib/format';
-import { AppText, Screen, Segmented } from '@/components/ui';
-import { useAppTheme } from '@/theme';
+import { Eyebrow, Screen, Segmented } from '@/components/ui';
 import { radius, spacing } from '@/theme/tokens';
 
-type Frequency = 'daily' | 'weekly' | 'monthly' | 'yearly';
-
 export default function RecurringEdit() {
-  const { ios } = useAppTheme();
-  const p = ios.palette;
   const router = useRouter();
   const params = useLocalSearchParams<{ id?: string }>();
   const editingId = params.id ? parseInt(params.id, 10) : null;
@@ -31,7 +24,6 @@ export default function RecurringEdit() {
   const [frequency, setFrequency] = useState<Frequency>('monthly');
   const [interval, setInterval] = useState('1');
   const [startDate, setStartDate] = useState(todayISO());
-  const [showDate, setShowDate] = useState(false);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -44,7 +36,7 @@ export default function RecurringEdit() {
     (async () => {
       if (!editingId) return;
       const all = await listRecurringRules();
-      const r = all.find((x: any) => x.id === editingId);
+      const r = all.find((x) => x.id === editingId);
       if (!r) return;
       setAmount(String(r.amount));
       setCategoryId(r.category_id);
@@ -75,6 +67,9 @@ export default function RecurringEdit() {
       };
       if (editingId) await updateRecurringRule(editingId, payload);
       else await createRecurringRule({ ...payload, active: true, createdAt: new Date() });
+      // Materialize immediately so any occurrence due on/before today is logged
+      // right away instead of waiting for the next cold app launch.
+      await materializeRecurring().catch(() => undefined);
       bump();
       router.back();
     } finally {
@@ -88,13 +83,13 @@ export default function RecurringEdit() {
         <TextInput label="Amount" mode="outlined" keyboardType="numeric" value={amount} onChangeText={setAmount} />
       </View>
 
-      <Label>Category</Label>
-      <CategoryGrid items={categories} selectedId={categoryId} onSelect={setCategoryId} />
+      <Eyebrow style={styles.label}>Category</Eyebrow>
+      <IconChips items={categories} selectedId={categoryId} onSelect={setCategoryId} />
 
-      <Label>Payment method</Label>
-      <PaymentMethodChips items={paymentMethods} selectedId={paymentMethodId} onSelect={setPaymentMethodId} />
+      <Eyebrow style={styles.label}>Payment method</Eyebrow>
+      <IconChips items={paymentMethods} selectedId={paymentMethodId} onSelect={setPaymentMethodId} />
 
-      <Label>Frequency</Label>
+      <Eyebrow style={styles.label}>Frequency</Eyebrow>
       <View style={styles.inset}>
         <Segmented
           options={[
@@ -115,24 +110,12 @@ export default function RecurringEdit() {
           style={{ marginTop: spacing.md }}
         />
 
-        <Pressable
-          onPress={() => setShowDate(true)}
-          style={[styles.dateRow, { backgroundColor: p.groupedCard }]}
-        >
-          <MaterialCommunityIcons name="calendar" size={20} color={p.tint} />
-          <AppText variant="body" style={{ flex: 1 }}>Start date</AppText>
-          <AppText variant="body" tone="secondary">{format(parseISO(startDate), 'd MMM yyyy')}</AppText>
-        </Pressable>
-        {showDate ? (
-          <DateTimePicker
-            value={parseISO(startDate)}
-            mode="date"
-            onChange={(_, d) => {
-              setShowDate(Platform.OS === 'ios');
-              if (d) setStartDate(format(d, 'yyyy-MM-dd'));
-            }}
-          />
-        ) : null}
+        <DateField
+          label="Start date"
+          value={startDate}
+          onChange={setStartDate}
+          style={{ marginTop: spacing.md }}
+        />
 
         <TextInput
           label="Note (optional)"
@@ -157,26 +140,9 @@ export default function RecurringEdit() {
   );
 }
 
-function Label({ children }: { children: string }) {
-  return (
-    <AppText variant="footnote" tone="secondary" style={styles.label}>
-      {children.toUpperCase()}
-    </AppText>
-  );
-}
-
 const styles = StyleSheet.create({
   inset: { paddingHorizontal: spacing.lg },
-  label: { marginTop: spacing.md, marginBottom: spacing.sm, marginLeft: spacing.lg + spacing.xs, letterSpacing: 0.5 },
-  dateRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    minHeight: 50,
-    borderRadius: radius.md,
-    marginTop: spacing.md,
-  },
+  label: { marginTop: spacing.md, marginBottom: spacing.sm, marginLeft: spacing.lg + spacing.xs },
   save: { marginTop: spacing.xl, borderRadius: radius.md },
   saveContent: { paddingVertical: spacing.xs },
 });

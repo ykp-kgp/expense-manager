@@ -16,36 +16,25 @@ function csvEscape(value: string | number | null | undefined): string {
   return s;
 }
 
-export async function exportExpensesCsv(): Promise<string> {
-  const rows = await listExpenses({});
-  const header = ['Date', 'Amount', 'Category', 'Payment Method', 'Note'];
-  const lines = [header.join(',')];
-  for (const r of rows) {
-    lines.push(
-      [r.date, r.amount, r.categoryName, r.paymentMethodName, r.note]
-        .map(csvEscape)
-        .join(',')
-    );
-  }
-  const filename = `expenses-${format(new Date(), 'yyyyMMdd-HHmm')}.csv`;
-  const path = `${FileSystem.cacheDirectory}${filename}`;
-  await FileSystem.writeAsStringAsync(path, lines.join('\n'), {
-    encoding: FileSystem.EncodingType.UTF8,
-  });
+async function writeExport(ext: 'csv' | 'json', contents: string): Promise<string> {
+  const path = `${FileSystem.cacheDirectory}expenses-${format(new Date(), 'yyyyMMdd-HHmm')}.${ext}`;
+  await FileSystem.writeAsStringAsync(path, contents, { encoding: FileSystem.EncodingType.UTF8 });
   return path;
+}
+
+export async function exportExpensesCsv(): Promise<string> {
+  const rows = await listExpenses();
+  const lines = rows.map((r) =>
+    [r.date, r.amount, r.categoryName, r.paymentMethodName, r.note].map(csvEscape).join(',')
+  );
+  return writeExport('csv', ['Date,Amount,Category,Payment Method,Note', ...lines].join('\n'));
 }
 
 export async function exportExpensesJson(): Promise<string> {
-  const rows = await listExpenses({});
-  const filename = `expenses-${format(new Date(), 'yyyyMMdd-HHmm')}.json`;
-  const path = `${FileSystem.cacheDirectory}${filename}`;
-  await FileSystem.writeAsStringAsync(path, JSON.stringify(rows, null, 2), {
-    encoding: FileSystem.EncodingType.UTF8,
-  });
-  return path;
+  return writeExport('json', JSON.stringify(await listExpenses(), null, 2));
 }
 
-export async function shareFile(path: string, mime = 'text/plain') {
+export async function shareFile(path: string, mime: string) {
   const ok = await Sharing.isAvailableAsync();
   if (!ok) throw new Error('Sharing not available on this device');
   await Sharing.shareAsync(path, { mimeType: mime, dialogTitle: 'Share export' });

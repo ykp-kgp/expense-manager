@@ -40,10 +40,10 @@ your own Drive.
 
 ## Stack
 
-- **Framework:** Expo SDK 54 (React Native 0.81)
+- **Framework:** Expo SDK 57 (React Native 0.86)
 - **Language:** TypeScript
 - **Routing:** expo-router (file-based)
-- **UI:** react-native-paper (Material 3) + @pchmn/expo-material3-theme
+- **UI:** react-native-paper (Material 3)
 - **DB:** expo-sqlite + drizzle-orm
 - **Charts:** react-native-gifted-charts
 - **Crypto:** expo-crypto + crypto-js (PBKDF2-SHA256, AES-256-CBC + HMAC-SHA256 encrypt-then-MAC)

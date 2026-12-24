@@ -23,30 +23,39 @@ import {
   spacing,
   typography,
   type IOSTokens,
+  type TypeVariant,
 } from '@/theme/tokens';
 
 /** Paper theme extended with our iOS design tokens. */
 export type AppTheme = MD3Theme & { ios: IOSTokens };
 
+type FontWeight = (typeof typography)[TypeVariant]['fontWeight'];
+
+const system = (style: (typeof typography)[TypeVariant], fontWeight: FontWeight = style.fontWeight) => ({
+  ...style,
+  fontFamily: 'System',
+  fontWeight,
+});
+
 // Map the iOS type scale onto Paper's MD3 font slots so built-in Paper
 // components (Button, Dialog, List, TextInput) inherit iOS metrics.
 const fontConfig = configureFonts({
   config: {
-    displayLarge: { ...typography.largeTitle, fontFamily: 'System' },
-    displayMedium: { ...typography.title1, fontFamily: 'System' },
-    displaySmall: { ...typography.title1, fontFamily: 'System' },
-    headlineLarge: { ...typography.title1, fontFamily: 'System' },
-    headlineMedium: { ...typography.title2, fontFamily: 'System' },
-    headlineSmall: { ...typography.title3, fontFamily: 'System' },
-    titleLarge: { ...typography.title3, fontFamily: 'System' },
-    titleMedium: { ...typography.headline, fontFamily: 'System' },
-    titleSmall: { ...typography.subhead, fontFamily: 'System', fontWeight: '600' },
-    bodyLarge: { ...typography.body, fontFamily: 'System' },
-    bodyMedium: { ...typography.callout, fontFamily: 'System' },
-    bodySmall: { ...typography.footnote, fontFamily: 'System' },
-    labelLarge: { ...typography.headline, fontFamily: 'System' },
-    labelMedium: { ...typography.footnote, fontFamily: 'System', fontWeight: '600' },
-    labelSmall: { ...typography.caption1, fontFamily: 'System', fontWeight: '600' },
+    displayLarge: system(typography.largeTitle),
+    displayMedium: system(typography.title1),
+    displaySmall: system(typography.title1),
+    headlineLarge: system(typography.title1),
+    headlineMedium: system(typography.title2),
+    headlineSmall: system(typography.title3),
+    titleLarge: system(typography.title3),
+    titleMedium: system(typography.headline),
+    titleSmall: system(typography.subhead, '600'),
+    bodyLarge: system(typography.body),
+    bodyMedium: system(typography.callout),
+    bodySmall: system(typography.footnote),
+    labelLarge: system(typography.headline),
+    labelMedium: system(typography.footnote, '600'),
+    labelSmall: system(typography.caption1, '600'),
   },
 });
 
@@ -94,23 +103,15 @@ function buildPaperTheme(isDark: boolean): AppTheme {
   };
 }
 
-export function AppThemeProvider({ children }: { children: ReactNode }) {
-  const systemScheme = useColorScheme();
-  const { settings } = useSettings();
-  const themePref = settings.theme ?? 'system';
-  const isDark =
-    themePref === 'system' ? systemScheme === 'dark' : themePref === 'dark';
-
-  const paperTheme = buildPaperTheme(isDark);
-  const palette = paperTheme.ios.palette;
-
-  // Navigation theme shares the same semantic colors.
-  const navBase = isDark ? NavigationDarkTheme : NavigationDefaultTheme;
-  const navTheme = {
-    ...(navBase as any),
+/** Navigation theme sharing the same semantic colors. */
+function buildNavTheme(isDark: boolean) {
+  const palette = isDark ? darkPalette : lightPalette;
+  const base = isDark ? NavigationDarkTheme : NavigationDefaultTheme;
+  return {
+    ...base,
     dark: isDark,
     colors: {
-      ...(navBase as any).colors,
+      ...base.colors,
       primary: palette.tint,
       background: palette.background,
       card: palette.groupedCard,
@@ -119,10 +120,21 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
       notification: palette.negative,
     },
   };
+}
+
+// Built once so consumers only re-render when the scheme actually changes.
+const LIGHT = { paper: buildPaperTheme(false), nav: buildNavTheme(false) };
+const DARK = { paper: buildPaperTheme(true), nav: buildNavTheme(true) };
+
+export function AppThemeProvider({ children }: { children: ReactNode }) {
+  const systemScheme = useColorScheme();
+  const { settings } = useSettings();
+  const scheme = settings.theme === 'system' ? systemScheme : settings.theme;
+  const { paper, nav } = scheme === 'dark' ? DARK : LIGHT;
 
   return (
-    <PaperProvider theme={paperTheme}>
-      <ThemeProvider value={navTheme}>{children}</ThemeProvider>
+    <PaperProvider theme={paper}>
+      <ThemeProvider value={nav}>{children}</ThemeProvider>
     </PaperProvider>
   );
 }

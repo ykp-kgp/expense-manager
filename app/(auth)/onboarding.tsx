@@ -5,7 +5,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { PinKeypad } from '@/components/PinKeypad';
 import { PinDots } from '@/components/PinDots';
-import { setPin, setBiometricEnabled, isBiometricAvailable } from '@/lib/auth';
+import { setPin, setBiometricEnabled, isBiometricAvailable, rememberBackupPin } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
 import { useSettings } from '@/lib/settings-context';
 import { CurrencyChips } from '@/components/CurrencyChips';
@@ -14,7 +14,8 @@ import {
   ensureNotificationPermission,
   notificationsSupported,
 } from '@/lib/notifications';
-import { AppText, Segmented } from '@/components/ui';
+import { toHHMM } from '@/lib/format';
+import { AppText, Eyebrow, Segmented, Separator } from '@/components/ui';
 import { useAppTheme } from '@/theme';
 import { radius, spacing } from '@/theme/tokens';
 
@@ -70,13 +71,15 @@ export default function Onboarding() {
   const finish = async () => {
     setBusy(true);
     try {
-      const time = `${String(reminderHour).padStart(2, '0')}:00`;
+      const time = toHHMM(reminderHour, 0);
       const [, bioAvail] = await Promise.all([setPin(pin), isBiometricAvailable()]);
       const bioOn = enableBiometric && bioAvail;
       await Promise.all([
         updateMany({ currency, biometricEnabled: bioOn, reminderEnabled: enableReminder, reminderTime: time }),
         setBiometricEnabled(bioOn),
       ]);
+      // Allow biometric-unlocked Drive backups without re-typing the PIN.
+      if (bioOn) await rememberBackupPin(pin);
       await refresh();
       markUnlocked();
       if (enableReminder && notificationsSupported()) {
@@ -139,9 +142,7 @@ export default function Onboarding() {
               <AppText variant="title2" weight="700" style={styles.center}>
                 Preferences
               </AppText>
-              <AppText variant="footnote" tone="secondary" style={styles.prefLabel}>
-                CURRENCY
-              </AppText>
+              <Eyebrow style={styles.prefLabel}>Currency</Eyebrow>
               <CurrencyChips
                 value={currency}
                 onChange={setCurrency}
@@ -165,9 +166,7 @@ export default function Onboarding() {
 
               {enableReminder ? (
                 <>
-                  <AppText variant="footnote" tone="secondary" style={styles.prefLabel}>
-                    REMINDER TIME
-                  </AppText>
+                  <Eyebrow style={styles.prefLabel}>Reminder time</Eyebrow>
                   <Segmented
                     options={[
                       { value: '9', label: '9 AM' },
@@ -234,7 +233,7 @@ function ToggleRow({
         <AppText variant="body" style={{ flex: 1 }}>{label}</AppText>
         <Switch value={value} onValueChange={onChange} color={p.toggleOn} />
       </View>
-      {separator ? <View style={[styles.sep, { backgroundColor: p.separator }]} /> : null}
+      {separator ? <Separator /> : null}
     </View>
   );
 }
@@ -259,11 +258,10 @@ const styles = StyleSheet.create({
   statusWrap: { minHeight: 20, justifyContent: 'center', marginBottom: spacing.sm },
 
   prefs: { gap: spacing.md },
-  prefLabel: { marginLeft: spacing.xs, marginTop: spacing.md, letterSpacing: 0.5 },
+  prefLabel: { marginLeft: spacing.xs, marginTop: spacing.md },
   currency: { marginHorizontal: -spacing.lg },
   card: { borderRadius: radius.lg, paddingHorizontal: spacing.lg },
   toggleRow: { flexDirection: 'row', alignItems: 'center', minHeight: 50, gap: spacing.md },
-  sep: { height: StyleSheet.hairlineWidth },
 
   footer: { padding: spacing.lg },
   cta: { borderRadius: radius.md },

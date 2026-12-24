@@ -3,7 +3,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { View, ActivityIndicator } from 'react-native';
+import { View, ActivityIndicator, AppState } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AppThemeProvider, useAppTheme } from '@/theme';
 import { DbProvider, useDb } from '@/lib/db-context';
@@ -34,36 +34,36 @@ export default function RootLayout() {
 
 function RootGate() {
   const theme = useAppTheme();
-  const { ready: dbReady } = useDb();
+  const { ready: dbReady, bump } = useDb();
   const { isReady, pinSet, unlocked } = useAuth();
   const router = useRouter();
   const segments = useSegments();
 
+  // Log due recurring expenses on launch and on every return to the foreground,
+  // which also catches day/month rollovers while the app was backgrounded.
   useEffect(() => {
     if (!dbReady) return;
+    const materialize = () =>
+      materializeRecurring()
+        .then((n) => {
+          if (n > 0) bump();
+        })
+        .catch(() => undefined);
     ensureAndroidChannel().catch(() => undefined);
-    materializeRecurring().catch(() => undefined);
-  }, [dbReady]);
+    materialize();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') materialize();
+    });
+    return () => sub.remove();
+  }, [dbReady, bump]);
 
   useEffect(() => {
     if (!dbReady || !isReady) return;
-    const segs = segments as readonly string[];
-    const seg0 = segs[0];
-    const seg1 = segs[1];
-    const inAuthGroup = seg0 === '(auth)';
-    if (!pinSet) {
-      if (seg0 !== '(auth)' || seg1 !== 'onboarding') {
-        router.replace('/(auth)/onboarding');
-      }
-      return;
-    }
-    if (!unlocked) {
-      if (seg0 !== '(auth)' || seg1 !== 'lock') {
-        router.replace('/(auth)/lock');
-      }
-      return;
-    }
-    if (inAuthGroup) {
+    const [group, screen] = segments as readonly string[];
+    const authScreen = !pinSet ? 'onboarding' : !unlocked ? 'lock' : null;
+    if (authScreen) {
+      if (group !== '(auth)' || screen !== authScreen) router.replace(`/(auth)/${authScreen}`);
+    } else if (group === '(auth)') {
       router.replace('/(tabs)');
     }
   }, [dbReady, isReady, pinSet, unlocked, segments, router]);

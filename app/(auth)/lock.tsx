@@ -8,6 +8,7 @@ import { AppText } from '@/components/ui';
 import { useAppTheme } from '@/theme';
 import { spacing } from '@/theme/tokens';
 import { useAuth } from '@/lib/auth-context';
+import { pad2, plural } from '@/lib/format';
 import {
   verifyPin,
   verifyPinWithLockout,
@@ -18,6 +19,7 @@ import {
   authenticateBiometric,
   isBiometricAvailable,
   isBiometricEnabled,
+  type PinVerifyResult,
 } from '@/lib/auth';
 
 const MAX_PIN = 6;
@@ -26,7 +28,7 @@ function formatCountdown(ms: number): string {
   const total = Math.ceil(ms / 1000);
   const m = Math.floor(total / 60);
   const s = total % 60;
-  return m > 0 ? `${m}m ${String(s).padStart(2, '0')}s` : `${s}s`;
+  return m > 0 ? `${m}m ${pad2(s)}s` : `${s}s`;
 }
 
 export default function Lock() {
@@ -55,7 +57,7 @@ export default function Lock() {
     [markUnlocked]
   );
 
-  const failFor = useCallback((res: { lockedUntil: number | null; attemptsRemaining: number; locked: boolean }) => {
+  const failFor = useCallback((res: PinVerifyResult) => {
     setLockedUntil(res.lockedUntil);
     setAttemptsRemaining(res.attemptsRemaining);
     if (res.locked && res.lockedUntil) {
@@ -64,9 +66,7 @@ export default function Lock() {
     } else {
       setError(
         res.attemptsRemaining > 0
-          ? `Incorrect PIN. ${res.attemptsRemaining} attempt${
-              res.attemptsRemaining === 1 ? '' : 's'
-            } left.`
+          ? `Incorrect PIN. ${plural(res.attemptsRemaining, 'attempt')} left.`
           : 'Incorrect PIN.'
       );
     }
@@ -109,11 +109,10 @@ export default function Lock() {
   useEffect(() => {
     if (locked || pin.length < 4 || pin === lastChecked.current) return;
 
-    const known = pinLength != null;
     const atFullLength = pin.length === maxLen;
     // For legacy PINs of unknown length, opportunistically check for a match at
     // any length ≥ 4 (without counting), and count only at the maximum length.
-    const legacyProbe = !known && pin.length >= 4 && pin.length < maxLen;
+    const legacyProbe = pinLength == null && pin.length < maxLen;
     if (!atFullLength && !legacyProbe) return;
 
     lastChecked.current = pin;
@@ -147,7 +146,7 @@ export default function Lock() {
     : error
       ? error
       : attemptsRemaining != null && attemptsRemaining < 3
-        ? `${attemptsRemaining} attempt${attemptsRemaining === 1 ? '' : 's'} left before lockout.`
+        ? `${plural(attemptsRemaining, 'attempt')} left before lockout.`
         : null;
 
   return (
