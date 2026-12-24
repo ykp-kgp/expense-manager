@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { AppState, StyleSheet, View, Alert } from 'react-native';
+import { useState } from 'react';
+import { StyleSheet, View, Alert } from 'react-native';
 import {
   Switch,
   Button,
@@ -11,7 +11,6 @@ import { useSettings, type ThemePref } from '@/lib/settings-context';
 import {
   CURRENCY_SYMBOLS,
   parseHHMM,
-  systemUsesHour12,
   formatTimeLabel,
   errorMessage,
 } from '@/lib/format';
@@ -22,6 +21,7 @@ import {
 } from '@/lib/notifications';
 import { setBiometricEnabled, isBiometricAvailable, setPin, verifyPin, rememberBackupPin } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
+import { useHour12 } from '@/lib/hooks';
 import { exportExpensesCsv, exportExpensesJson, shareFile } from '@/lib/export';
 import { AppText, Screen, Section, Row, LargeTitle, Segmented, AppDialog } from '@/components/ui';
 import { ReminderTimePicker } from '@/components/ReminderTimePicker';
@@ -43,15 +43,8 @@ export default function Settings() {
   const [newPin, setNewPin] = useState('');
   const [pinError, setPinError] = useState<string | null>(null);
 
-  // 12/24-hour presentation follows the device locale; storage is always 24h.
-  // Re-check on foreground so toggling the system clock format is reflected.
-  const [hour12, setHour12] = useState(systemUsesHour12);
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', (s) => {
-      if (s === 'active') setHour12(systemUsesHour12());
-    });
-    return () => sub.remove();
-  }, []);
+  // Presentation follows the device's clock format; storage is always 24h.
+  const hour12 = useHour12();
 
   const toggleReminder = async (enabled: boolean) => {
     if (enabled) {

@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { View, StyleSheet, Pressable, Alert } from 'react-native';
 import { Switch } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { listRecurringRules, deleteRecurringRule, updateRecurringRule } from '@/lib/queries';
 import { useDb } from '@/lib/db-context';
+import { useReloadOnFocus } from '@/lib/hooks';
 import { useSettings } from '@/lib/settings-context';
 import { formatCurrency, formatDate } from '@/lib/format';
 import { AppText, Screen } from '@/components/ui';
@@ -16,22 +17,14 @@ export default function RecurringList() {
   const p = ios.palette;
   const router = useRouter();
   const { settings } = useSettings();
-  const { ready, version, bump } = useDb();
+  const { bump } = useDb();
   const [rules, setRules] = useState<any[]>([]);
 
   const load = useCallback(async () => {
     setRules(await listRecurringRules());
   }, []);
 
-  useEffect(() => {
-    if (ready) load();
-  }, [ready, version, load]);
-
-  useFocusEffect(
-    useCallback(() => {
-      if (ready) load();
-    }, [ready, load])
-  );
+  useReloadOnFocus(load);
 
   const toggleActive = async (id: number, active: boolean) => {
     await updateRecurringRule(id, { active });

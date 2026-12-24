@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { View, StyleSheet, Pressable, RefreshControl } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { format } from 'date-fns';
-import { useDb } from '@/lib/db-context';
+import { useReloadOnFocus } from '@/lib/hooks';
 import { useSettings } from '@/lib/settings-context';
 import {
   listExpenses,
@@ -24,7 +24,6 @@ export default function Dashboard() {
   const p = ios.palette;
   const router = useRouter();
   const { settings } = useSettings();
-  const { ready, version } = useDb();
   const [recent, setRecent] = useState<ExpenseWithRefs[]>([]);
   const [thisMonth, setThisMonth] = useState(0);
   const [lastMonth, setLastMonth] = useState(0);
@@ -44,15 +43,7 @@ export default function Dashboard() {
     setBudgets(b);
   }, []);
 
-  useEffect(() => {
-    if (ready) load();
-  }, [ready, version, load]);
-
-  useFocusEffect(
-    useCallback(() => {
-      if (ready) load();
-    }, [ready, load])
-  );
+  useReloadOnFocus(load);
 
   const onRefresh = async () => {
     setRefreshing(true);

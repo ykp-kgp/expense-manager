@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { View, StyleSheet, Dimensions, Pressable } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { useFocusEffect } from 'expo-router';
 import { addMonths, format, subMonths } from 'date-fns';
 import { PieChart, BarChart } from 'react-native-gifted-charts';
-import { useDb } from '@/lib/db-context';
+import { useReloadOnFocus } from '@/lib/hooks';
 import { useSettings } from '@/lib/settings-context';
 import {
   monthTotal,
@@ -23,7 +22,6 @@ const SCREEN_WIDTH = Dimensions.get('window').width;
 export default function Reports() {
   const { ios } = useAppTheme();
   const p = ios.palette;
-  const { ready, version } = useDb();
   const { settings } = useSettings();
   const [month, setMonth] = useState<Date>(new Date());
   const [total, setTotal] = useState(0);
@@ -41,15 +39,7 @@ export default function Reports() {
     setLast6(b);
   }, [month]);
 
-  useEffect(() => {
-    if (ready) load();
-  }, [ready, version, load]);
-
-  useFocusEffect(
-    useCallback(() => {
-      if (ready) load();
-    }, [ready, load])
-  );
+  useReloadOnFocus(load);
 
   const pieData = byCat.map((c) => ({ value: c.total, color: c.color, text: '' }));
   const maxBar = Math.max(...last6.map((x) => x.total), 1);

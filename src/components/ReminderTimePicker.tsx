@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
-import { AppState, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText } from '@/components/ui';
 import { WheelPicker } from '@/components/ui/WheelPicker';
 import { useAppTheme } from '@/theme';
 import { radius, spacing } from '@/theme/tokens';
-import { pad2, parseHHMM, systemUsesHour12, toHHMM } from '@/lib/format';
+import { pad2, parseHHMM, toHHMM } from '@/lib/format';
+import { useHour12 } from '@/lib/hooks';
 
 const ITEM_H = 52;
 const VISIBLE = 5;
@@ -42,18 +43,9 @@ function PickerBody({ initialTime, onCancel, onSave }: Omit<Props, 'visible'>) {
   const p = ios.palette;
   const seed = parseHHMM(initialTime);
 
-  const [hour12, setHour12] = useState(systemUsesHour12);
+  const hour12 = useHour12();
   const [hour, setHour] = useState(seed.hour); // canonical 0..23
   const [minute, setMinute] = useState(seed.minute);
-
-  // Re-detect the clock format when returning to the foreground, so toggling
-  // the system's 24-hour setting is reflected without reopening the app.
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', (s) => {
-      if (s === 'active') setHour12(systemUsesHour12());
-    });
-    return () => sub.remove();
-  }, []);
 
   const { h12, period } = to12(hour);
 

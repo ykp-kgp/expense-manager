@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { View, StyleSheet, SectionList, Alert, Pressable } from 'react-native';
 import { Menu } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { format } from 'date-fns';
 import { useDb } from '@/lib/db-context';
+import { useReloadOnFocus } from '@/lib/hooks';
 import { useSettings } from '@/lib/settings-context';
 import { listExpenses, deleteExpense, type ExpenseWithRefs } from '@/lib/queries';
 import { ExpenseRow } from '@/components/ExpenseRow';
@@ -28,7 +29,7 @@ export default function Transactions() {
   const p = ios.palette;
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { categories, paymentMethods, ready, version, bump } = useDb();
+  const { categories, paymentMethods, bump } = useDb();
   const { settings } = useSettings();
 
   const [search, setSearch] = useState('');
@@ -65,15 +66,7 @@ export default function Transactions() {
     setItems(await listExpenses(filter));
   }, [filter]);
 
-  useEffect(() => {
-    if (ready) load();
-  }, [ready, version, load]);
-
-  useFocusEffect(
-    useCallback(() => {
-      if (ready) load();
-    }, [ready, load])
-  );
+  useReloadOnFocus(load);
 
   const sections = useMemo(() => {
     const map = new Map<string, ExpenseWithRefs[]>();
