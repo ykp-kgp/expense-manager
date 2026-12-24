@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { initDb } from '@/db';
 import { listCategories, listPaymentMethods } from './queries';
 import type { Category, PaymentMethod } from '@/db/schema';
@@ -19,6 +19,8 @@ export function DbProvider({ children }: { children: ReactNode }) {
   const [categories, setCategories] = useState<Category[]>([]);
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
   const [version, setVersion] = useState(0);
+
+  const bump = useCallback(() => setVersion((v) => v + 1), []);
 
   const refresh = async () => {
     const [cats, pms] = await Promise.all([listCategories(), listPaymentMethods()]);
@@ -46,7 +48,7 @@ export function DbProvider({ children }: { children: ReactNode }) {
         categories,
         paymentMethods,
         refresh,
-        bump: () => setVersion((v) => v + 1),
+        bump,
         version,
       }}
     >

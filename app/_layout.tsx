@@ -2,7 +2,7 @@ import 'react-native-gesture-handler';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { View, ActivityIndicator, AppState } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AppThemeProvider, useAppTheme } from '@/theme';
@@ -39,35 +39,23 @@ function RootGate() {
   const router = useRouter();
   const segments = useSegments();
 
-  // `bump` is recreated each render (context value isn't memoized); keep a ref
-  // so the effects below can stay keyed on `dbReady` only.
-  const bumpRef = useRef(bump);
-  bumpRef.current = bump;
-
+  // Log due recurring expenses on launch and on every return to the foreground,
+  // which also catches day/month rollovers while the app was backgrounded.
   useEffect(() => {
     if (!dbReady) return;
-    ensureAndroidChannel().catch(() => undefined);
-    materializeRecurring()
-      .then((n) => {
-        if (n > 0) bumpRef.current();
-      })
-      .catch(() => undefined);
-  }, [dbReady]);
-
-  // Catch day/month rollovers while the app is only backgrounded (not cold
-  // launched): re-run the materializer whenever we return to the foreground.
-  useEffect(() => {
-    if (!dbReady) return;
-    const sub = AppState.addEventListener('change', (state) => {
-      if (state !== 'active') return;
+    const materialize = () =>
       materializeRecurring()
         .then((n) => {
-          if (n > 0) bumpRef.current();
+          if (n > 0) bump();
         })
         .catch(() => undefined);
+    ensureAndroidChannel().catch(() => undefined);
+    materialize();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') materialize();
     });
     return () => sub.remove();
-  }, [dbReady]);
+  }, [dbReady, bump]);
 
   useEffect(() => {
     if (!dbReady || !isReady) return;
