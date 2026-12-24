@@ -1,0 +1,8 @@
+{
+  "salt": "00112233445566778899aabbccddeeff",
+  "pin": "4821",
+  "plain": "Backup ₹1,234.50 — café",
+  "pinHash": "882c50290624d9bbae68b90c43e060e04f947d6a9e29e27723eda30327ede8e2",
+  "v1": "{\"salt\":\"00112233445566778899aabbccddeeff\",\"iv\":\"0f0e0d0c0b0a09080706050403020100\",\"ct\":\"sScBugaPMbB8pBit8YAiNLVNs8rEdkh7SjGhUaVqxqI=\"}",
+  "v2": "{\"v\":2,\"kdf\":\"PBKDF2-SHA256\",\"iter\":210000,\"salt\":\"00112233445566778899aabbccddeeff\",\"iv\":\"538a7cfdc9876a5816197daca3a41f24\",\"ct\":\"Ox9dX8dIwscU7Rv68YQbP0iC0V1lnBL6LTaGk3P2nKs=\",\"mac\":\"bf104d4ab824ce772fa0a7a756dd4dfab3bd1c1fb5da57b1460394046c196c74\"}"
+}
