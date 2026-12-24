@@ -5,8 +5,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { parseISO } from 'date-fns';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { CategoryGrid } from '@/components/CategoryGrid';
-import { PaymentMethodChips } from '@/components/PaymentMethodChips';
+import { IconChips } from '@/components/IconChips';
 import { useDb } from '@/lib/db-context';
 import type { Frequency } from '@/db/schema';
 import { createRecurringRule, updateRecurringRule, listRecurringRules } from '@/lib/queries';
@@ -91,10 +90,10 @@ export default function RecurringEdit() {
       </View>
 
       <Label>Category</Label>
-      <CategoryGrid items={categories} selectedId={categoryId} onSelect={setCategoryId} />
+      <IconChips items={categories} selectedId={categoryId} onSelect={setCategoryId} />
 
       <Label>Payment method</Label>
-      <PaymentMethodChips items={paymentMethods} selectedId={paymentMethodId} onSelect={setPaymentMethodId} />
+      <IconChips items={paymentMethods} selectedId={paymentMethodId} onSelect={setPaymentMethodId} />
 
       <Label>Frequency</Label>
       <View style={styles.inset}>

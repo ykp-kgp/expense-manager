@@ -1,43 +1,32 @@
 import { StyleSheet, Pressable, ScrollView } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import type { Category } from '@/db/schema';
-import { AppText } from '@/components/ui';
+import { AppText, type IconName } from '@/components/ui';
 import { useAppTheme } from '@/theme';
 
-export function CategoryGrid({
+/** Horizontal single-select chips. Items without a `color` use the app tint. */
+export function IconChips({
   items,
   selectedId,
   onSelect,
 }: {
-  items: Category[];
+  items: Array<{ id: number; name: string; icon: string; color?: string }>;
   selectedId: number | null;
   onSelect: (id: number) => void;
 }) {
-  const { ios } = useAppTheme();
+  const p = useAppTheme().ios.palette;
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
-      {items.map((c) => {
-        const selected = c.id === selectedId;
+      {items.map(({ id, name, icon, color = p.tint }) => {
+        const selected = id === selectedId;
         return (
           <Pressable
-            key={c.id}
-            onPress={() => onSelect(c.id)}
-            style={[
-              styles.chip,
-              { backgroundColor: selected ? c.color : ios.palette.fill },
-            ]}
+            key={id}
+            onPress={() => onSelect(id)}
+            style={[styles.chip, { backgroundColor: selected ? color : p.fill }]}
           >
-            <MaterialCommunityIcons
-              name={c.icon as any}
-              size={18}
-              color={selected ? '#fff' : c.color}
-            />
-            <AppText
-              variant="subhead"
-              weight="600"
-              color={selected ? '#fff' : ios.palette.label}
-            >
-              {c.name}
+            <MaterialCommunityIcons name={icon as IconName} size={18} color={selected ? p.onTint : color} />
+            <AppText variant="subhead" weight="600" color={selected ? p.onTint : p.label}>
+              {name}
             </AppText>
           </Pressable>
         );

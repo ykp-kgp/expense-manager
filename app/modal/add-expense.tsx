@@ -18,8 +18,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { parseISO } from 'date-fns';
-import { CategoryGrid } from '@/components/CategoryGrid';
-import { PaymentMethodChips } from '@/components/PaymentMethodChips';
+import { IconChips } from '@/components/IconChips';
 import { useDb } from '@/lib/db-context';
 import { useSettings } from '@/lib/settings-context';
 import { createExpense, deleteExpense, getExpense, updateExpense } from '@/lib/queries';
@@ -211,10 +210,10 @@ export default function AddExpenseScreen() {
         </Pressable>
 
         <Label>Category</Label>
-        <CategoryGrid items={categories} selectedId={categoryId} onSelect={setCategoryId} />
+        <IconChips items={categories} selectedId={categoryId} onSelect={setCategoryId} />
 
         <Label>Payment method</Label>
-        <PaymentMethodChips items={paymentMethods} selectedId={paymentMethodId} onSelect={setPaymentMethodId} />
+        <IconChips items={paymentMethods} selectedId={paymentMethodId} onSelect={setPaymentMethodId} />
 
         <View style={styles.inset}>
           <Pressable
