@@ -20,8 +20,6 @@ const ICON_TILE = 29;
 const TEXT_INSET = ICON_TILE + spacing.md; // name/track start, past the icon tile
 
 export default function BudgetsScreen() {
-  const { ios } = useAppTheme();
-  const p = ios.palette;
   const { categories, ready, version, bump } = useDb();
   const { settings } = useSettings();
   const [month, setMonth] = useState(new Date());

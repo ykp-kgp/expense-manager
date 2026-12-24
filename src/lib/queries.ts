@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, lte, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { format, parseISO, startOfMonth, endOfMonth, subMonths } from 'date-fns';
 import { getDb, getRawDb, schema } from '@/db';
 import type { NewExpense, Expense, NewBudget, NewRecurringRule } from '@/db/schema';
@@ -209,11 +209,6 @@ export async function totalsForLastNMonths(
 }
 
 // ===== Budgets =====
-
-export async function listBudgetsForMonth(month: string) {
-  const db = getDb();
-  return db.select().from(schema.budgets).where(eq(schema.budgets.month, month));
-}
 
 export async function upsertBudget(input: NewBudget) {
   const sqlite = getRawDb();

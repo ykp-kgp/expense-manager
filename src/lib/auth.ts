@@ -10,7 +10,7 @@ const KEY_BIO_ENABLED = 'em.bio_enabled';
 // (the PIN is the backup encryption key, which biometrics cannot derive). It is
 // held in the Keystore-backed SecureStore and released solely after a successful
 // biometric check. It is written only when the user has biometrics enabled and
-// is wiped whenever biometrics are turned off or the PIN is cleared.
+// is wiped whenever biometrics are turned off.
 const KEY_BACKUP_PIN = 'em.backup_pin';
 const KEY_FAIL_COUNT = 'em.pin_fail_count';
 const KEY_LOCK_UNTIL = 'em.pin_lock_until';
@@ -74,7 +74,7 @@ export async function verifyPin(pin: string): Promise<boolean> {
   return timingSafeEqual(computed, stored);
 }
 
-export type LockStatus = {
+type LockStatus = {
   /** True while the app is throttled and PIN entry must be blocked. */
   locked: boolean;
   /** Epoch ms when the lock lifts, or null when not locked. */
@@ -153,15 +153,6 @@ export async function verifyPinWithLockout(pin: string): Promise<PinVerifyResult
       : SecureStore.deleteItemAsync(KEY_LOCK_UNTIL),
   ]);
   return { ...toStatus(failCount, lockedUntil), ok: false };
-}
-
-export async function clearPin(): Promise<void> {
-  await SecureStore.deleteItemAsync(KEY_PIN_HASH);
-  await SecureStore.deleteItemAsync(KEY_PIN_SALT);
-  await SecureStore.deleteItemAsync(KEY_PIN_LEN);
-  await SecureStore.deleteItemAsync(KEY_BIO_ENABLED);
-  await SecureStore.deleteItemAsync(KEY_BACKUP_PIN);
-  await resetLockout();
 }
 
 export async function isBiometricEnabled(): Promise<boolean> {

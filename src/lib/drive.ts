@@ -203,7 +203,7 @@ export async function backupNow(pin: string): Promise<void> {
   await SecureStore.setItemAsync(DRIVE_LAST_BACKUP_KEY, new Date().toISOString());
 }
 
-export type BackupPreview = {
+type BackupPreview = {
   exportedAt: string;
   expenseCount: number;
 };
