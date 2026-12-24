@@ -8,14 +8,13 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { CategoryGrid } from '@/components/CategoryGrid';
 import { PaymentMethodChips } from '@/components/PaymentMethodChips';
 import { useDb } from '@/lib/db-context';
+import type { Frequency } from '@/db/schema';
 import { createRecurringRule, updateRecurringRule, listRecurringRules } from '@/lib/queries';
 import { materializeRecurring, nextRunFromStart } from '@/lib/recurring';
 import { formatDate, toISODate, todayISO } from '@/lib/format';
 import { AppText, Screen, Segmented } from '@/components/ui';
 import { useAppTheme } from '@/theme';
 import { radius, spacing } from '@/theme/tokens';
-
-type Frequency = 'daily' | 'weekly' | 'monthly' | 'yearly';
 
 export default function RecurringEdit() {
   const { ios } = useAppTheme();
@@ -44,7 +43,7 @@ export default function RecurringEdit() {
     (async () => {
       if (!editingId) return;
       const all = await listRecurringRules();
-      const r = all.find((x: any) => x.id === editingId);
+      const r = all.find((x) => x.id === editingId);
       if (!r) return;
       setAmount(String(r.amount));
       setCategoryId(r.category_id);

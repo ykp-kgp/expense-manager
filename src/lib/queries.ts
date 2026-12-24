@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { format, parseISO, subMonths } from 'date-fns';
 import { getDb, getRawDb, schema } from '@/db';
 import { monthRange } from './format';
-import type { NewExpense, Expense, NewBudget, NewRecurringRule } from '@/db/schema';
+import type { Expense, Frequency, NewBudget, NewExpense, NewRecurringRule } from '@/db/schema';
 
 export type ExpenseWithRefs = Expense & {
   categoryName: string;
@@ -188,7 +188,7 @@ export type RecurringRuleRow = {
   amount: number;
   category_id: number;
   payment_method_id: number;
-  frequency: 'daily' | 'weekly' | 'monthly' | 'yearly';
+  frequency: Frequency;
   interval_count: number;
   start_date: string;
   end_date: string | null;
