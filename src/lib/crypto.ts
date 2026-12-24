@@ -5,6 +5,8 @@ import CryptoJS from 'crypto-js';
 const PIN_HASH_ITERATIONS = 15_000;
 /** Backup encryption key — stronger iteration count. */
 const BACKUP_KEY_ITERATIONS = 210_000;
+/** Iteration count used by v1 backups. */
+const LEGACY_KEY_ITERATIONS = 120_000;
 /** AES-256 key material. */
 const KEY_BYTES = 32;
 /** Master material derived for authenticated encryption: 32B enc + 32B MAC. */
@@ -21,42 +23,34 @@ function bytesToHex(bytes: Uint8Array): string {
     .join('');
 }
 
-export function hashPin(pin: string, salt: string): string {
-  const wordArray = CryptoJS.PBKDF2(pin, CryptoJS.enc.Hex.parse(salt), {
-    keySize: KEY_BYTES / 4,
-    iterations: PIN_HASH_ITERATIONS,
+function pbkdf2(secret: string, salt: string, bytes: number, iterations: number): CryptoJS.lib.WordArray {
+  return CryptoJS.PBKDF2(secret, CryptoJS.enc.Hex.parse(salt), {
+    keySize: bytes / 4,
+    iterations,
     hasher: CryptoJS.algo.SHA256,
   });
-  return wordArray.toString(CryptoJS.enc.Hex);
+}
+
+export function hashPin(pin: string, salt: string): string {
+  return pbkdf2(pin, salt, KEY_BYTES, PIN_HASH_ITERATIONS).toString(CryptoJS.enc.Hex);
 }
 
 /**
  * Derives 64 bytes of key material and splits it into an independent
  * encryption key and MAC key (encrypt-then-MAC construction).
  */
-function deriveKeys(
-  secret: string,
-  salt: string,
-  iterations: number
-): { encKey: CryptoJS.lib.WordArray; macKey: CryptoJS.lib.WordArray } {
-  const master = CryptoJS.PBKDF2(secret, CryptoJS.enc.Hex.parse(salt), {
-    keySize: MASTER_BYTES / 4,
-    iterations,
-    hasher: CryptoJS.algo.SHA256,
-  });
+function deriveKeys(secret: string, salt: string, iterations: number) {
+  const { words } = pbkdf2(secret, salt, MASTER_BYTES, iterations);
   // 16 words total → first 8 words (32B) = enc key, last 8 words (32B) = MAC key.
-  const encKey = CryptoJS.lib.WordArray.create(master.words.slice(0, 8), KEY_BYTES);
-  const macKey = CryptoJS.lib.WordArray.create(master.words.slice(8, 16), KEY_BYTES);
-  return { encKey, macKey };
+  return {
+    encKey: CryptoJS.lib.WordArray.create(words.slice(0, 8), KEY_BYTES),
+    macKey: CryptoJS.lib.WordArray.create(words.slice(8, 16), KEY_BYTES),
+  };
 }
 
 /** Legacy single-key derivation, kept only to decrypt v1 backups. */
-export function deriveKey(pin: string, salt: string): CryptoJS.lib.WordArray {
-  return CryptoJS.PBKDF2(pin, CryptoJS.enc.Hex.parse(salt), {
-    keySize: KEY_BYTES / 4,
-    iterations: 120_000,
-    hasher: CryptoJS.algo.SHA256,
-  });
+function deriveKey(pin: string, salt: string): CryptoJS.lib.WordArray {
+  return pbkdf2(pin, salt, KEY_BYTES, LEGACY_KEY_ITERATIONS);
 }
 
 type EncryptedPayloadV2 = {
@@ -77,22 +71,11 @@ type EncryptedPayloadV2 = {
 export function encryptString(plain: string, secret: string, salt: string): string {
   const iter = BACKUP_KEY_ITERATIONS;
   const { encKey, macKey } = deriveKeys(secret, salt, iter);
-  const iv = CryptoJS.lib.WordArray.random(16);
-  const enc = CryptoJS.AES.encrypt(plain, encKey, { iv });
-  const ivHex = iv.toString(CryptoJS.enc.Hex);
-  const ct = enc.toString();
-  const mac = CryptoJS.HmacSHA256(macMessage(2, iter, salt, ivHex, ct), macKey).toString(
-    CryptoJS.enc.Hex
-  );
-  const payload: EncryptedPayloadV2 = {
-    v: 2,
-    kdf: 'PBKDF2-SHA256',
-    iter,
-    salt,
-    iv: ivHex,
-    ct,
-    mac,
-  };
+  const ivWords = CryptoJS.lib.WordArray.random(16);
+  const iv = ivWords.toString(CryptoJS.enc.Hex);
+  const ct = CryptoJS.AES.encrypt(plain, encKey, { iv: ivWords }).toString();
+  const mac = computeMac(macKey, iter, salt, iv, ct);
+  const payload: EncryptedPayloadV2 = { v: 2, kdf: 'PBKDF2-SHA256', iter, salt, iv, ct, mac };
   return JSON.stringify(payload);
 }
 
@@ -115,32 +98,32 @@ export function decryptString(payload: string, secret: string): string {
     throw new DecryptionError('Backup file is missing required fields.');
   }
 
+  let key: CryptoJS.lib.WordArray;
   if (obj.v === 2) {
     if (typeof obj.mac !== 'string') throw new DecryptionError('Backup is missing its integrity tag.');
     const iter = typeof obj.iter === 'number' ? obj.iter : BACKUP_KEY_ITERATIONS;
     const { encKey, macKey } = deriveKeys(secret, obj.salt, iter);
-    const expectedMac = CryptoJS.HmacSHA256(
-      macMessage(2, iter, obj.salt, obj.iv, obj.ct),
-      macKey
-    ).toString(CryptoJS.enc.Hex);
     // Verify integrity/authenticity BEFORE attempting to decrypt.
-    if (!timingSafeEqual(expectedMac, obj.mac)) {
+    if (!timingSafeEqual(computeMac(macKey, iter, obj.salt, obj.iv, obj.ct), obj.mac)) {
       throw new DecryptionError();
     }
-    const iv = CryptoJS.enc.Hex.parse(obj.iv);
-    const dec = CryptoJS.AES.decrypt(obj.ct, encKey, { iv });
-    return toUtf8OrThrow(dec);
+    key = encKey;
+  } else {
+    // Legacy v1: unauthenticated AES-CBC. Best-effort decrypt with sanity check.
+    key = deriveKey(secret, obj.salt);
   }
-
-  // Legacy v1: unauthenticated AES-CBC. Best-effort decrypt with sanity check.
-  const key = deriveKey(secret, obj.salt);
-  const iv = CryptoJS.enc.Hex.parse(obj.iv);
-  const dec = CryptoJS.AES.decrypt(obj.ct, key, { iv });
-  return toUtf8OrThrow(dec);
+  return toUtf8OrThrow(CryptoJS.AES.decrypt(obj.ct, key, { iv: CryptoJS.enc.Hex.parse(obj.iv) }));
 }
 
-function macMessage(v: number, iter: number, salt: string, ivHex: string, ct: string): string {
-  return `${v}|${iter}|${salt}|${ivHex}|${ct}`;
+/** HMAC over every v2 field that affects decryption. */
+function computeMac(
+  macKey: CryptoJS.lib.WordArray,
+  iter: number,
+  salt: string,
+  iv: string,
+  ct: string
+): string {
+  return CryptoJS.HmacSHA256(`2|${iter}|${salt}|${iv}|${ct}`, macKey).toString(CryptoJS.enc.Hex);
 }
 
 function toUtf8OrThrow(word: CryptoJS.lib.WordArray): string {
