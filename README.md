@@ -40,7 +40,7 @@ your own Drive.
 
 ## Stack
 
-- **Framework:** Expo SDK 54 (React Native 0.81)
+- **Framework:** Expo SDK 57 (React Native 0.86)
 - **Language:** TypeScript
 - **Routing:** expo-router (file-based)
 - **UI:** react-native-paper (Material 3)
