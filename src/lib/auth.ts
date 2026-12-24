@@ -166,10 +166,7 @@ export async function setBiometricEnabled(enabled: boolean): Promise<void> {
 }
 
 export async function isBiometricAvailable(): Promise<boolean> {
-  const hasHardware = await LocalAuthentication.hasHardwareAsync();
-  if (!hasHardware) return false;
-  const enrolled = await LocalAuthentication.isEnrolledAsync();
-  return enrolled;
+  return (await LocalAuthentication.hasHardwareAsync()) && (await LocalAuthentication.isEnrolledAsync());
 }
 
 export async function authenticateBiometric(): Promise<boolean> {
