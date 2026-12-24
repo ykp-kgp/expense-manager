@@ -129,27 +129,16 @@ async function seedIfNeeded() {
   const existing = await db.select().from(schema.categories).limit(1);
   if (existing.length > 0) return;
 
-  await db.insert(schema.categories).values(
-    PREDEFINED_CATEGORIES.map((c, i) => ({
-      name: c.name,
-      icon: c.icon,
-      color: c.color,
-      sortOrder: i,
-    }))
-  );
-
-  await db.insert(schema.paymentMethods).values(
-    PREDEFINED_PAYMENT_METHODS.map((p, i) => ({
-      name: p.name,
-      icon: p.icon,
-      sortOrder: i,
-    }))
-  );
+  await db
+    .insert(schema.categories)
+    .values(PREDEFINED_CATEGORIES.map((c, sortOrder) => ({ ...c, sortOrder })));
+  await db
+    .insert(schema.paymentMethods)
+    .values(PREDEFINED_PAYMENT_METHODS.map((p, sortOrder) => ({ ...p, sortOrder })));
 }
 
 export async function getSetting(key: string): Promise<string | null> {
-  const db = getDb();
-  const rows = await db
+  const rows = await getDb()
     .select()
     .from(schema.settings)
     .where(eq(schema.settings.key, key))
@@ -158,24 +147,17 @@ export async function getSetting(key: string): Promise<string | null> {
 }
 
 export async function setSetting(key: string, value: string | null) {
-  const sqlite = getRawDb();
-  await sqlite.runAsync(
+  await getRawDb().runAsync(
     'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
     [key, value]
   );
 }
 
-export async function setSettingsBatch(entries: Record<string, string | null>) {
-  const sqlite = getRawDb();
-  const keys = Object.keys(entries);
-  if (keys.length === 0) return;
-  await sqlite.withTransactionAsync(async () => {
-    for (const key of keys) {
-      await sqlite.runAsync(
-        'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
-        [key, entries[key]]
-      );
-    }
+export async function setSettingsBatch(values: Record<string, string | null>) {
+  const entries = Object.entries(values);
+  if (entries.length === 0) return;
+  await getRawDb().withTransactionAsync(async () => {
+    for (const [key, value] of entries) await setSetting(key, value);
   });
 }
 
