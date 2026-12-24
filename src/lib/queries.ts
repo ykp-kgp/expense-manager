@@ -11,48 +11,11 @@ export type ExpenseWithRefs = Expense & {
   paymentMethodIcon: string;
 };
 
-/**
- * Shape of a row returned by the expense JOIN query below: expense columns in
- * their raw snake_case form, plus the aliased camelCase reference columns.
- */
-type ExpenseJoinRow = {
-  id: number;
-  amount: number;
-  category_id: number;
-  payment_method_id: number;
-  date: string;
-  note: string | null;
-  attachment_path: string | null;
-  recurring_id: number | null;
-  created_at: number;
-  updated_at: number;
-  categoryName: string;
-  categoryIcon: string;
-  categoryColor: string;
-  paymentMethodName: string;
-  paymentMethodIcon: string;
+/** An {@link ExpenseWithRefs} as SQLite returns it, with epoch-ms timestamps. */
+type ExpenseRow = Omit<ExpenseWithRefs, 'createdAt' | 'updatedAt'> & {
+  createdAt: number;
+  updatedAt: number;
 };
-
-/** Maps a raw JOIN row into the camelCase, typed {@link ExpenseWithRefs}. */
-function mapExpenseRow(r: ExpenseJoinRow): ExpenseWithRefs {
-  return {
-    id: r.id,
-    amount: r.amount,
-    categoryId: r.category_id,
-    paymentMethodId: r.payment_method_id,
-    date: r.date,
-    note: r.note,
-    attachmentPath: r.attachment_path,
-    recurringId: r.recurring_id,
-    createdAt: new Date(r.created_at),
-    updatedAt: new Date(r.updated_at),
-    categoryName: r.categoryName,
-    categoryIcon: r.categoryIcon,
-    categoryColor: r.categoryColor,
-    paymentMethodName: r.paymentMethodName,
-    paymentMethodIcon: r.paymentMethodIcon,
-  };
-}
 
 export async function listCategories() {
   const db = getDb();
@@ -95,39 +58,27 @@ export type ExpenseFilter = {
 };
 
 export async function listExpenses(filter: ExpenseFilter = {}): Promise<ExpenseWithRefs[]> {
-  const sqlite = getRawDb();
-  const where: string[] = [];
-  const params: any[] = [];
-  if (filter.startDate) {
-    where.push('e.date >= ?');
-    params.push(filter.startDate);
-  }
-  if (filter.endDate) {
-    where.push('e.date <= ?');
-    params.push(filter.endDate);
-  }
-  if (filter.categoryId) {
-    where.push('e.category_id = ?');
-    params.push(filter.categoryId);
-  }
-  if (filter.paymentMethodId) {
-    where.push('e.payment_method_id = ?');
-    params.push(filter.paymentMethodId);
-  }
-  if (filter.search) {
-    where.push('(e.note LIKE ? OR CAST(e.amount AS TEXT) LIKE ?)');
-    const q = `%${filter.search}%`;
-    params.push(q, q);
-  }
-  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-  // Coerce to a non-negative integer so the value can never carry SQL, even if
-  // a caller passes an unexpected type at runtime.
-  const safeLimit = Number.isFinite(filter.limit as number)
-    ? Math.max(0, Math.floor(filter.limit as number))
-    : 0;
+  const { startDate, endDate, categoryId, paymentMethodId, search, limit } = filter;
+  const like = search && `%${search}%`;
+  const conditions: Array<[sql: string, ...values: Array<string | number | undefined>]> = [
+    ['e.date >= ?', startDate],
+    ['e.date <= ?', endDate],
+    ['e.category_id = ?', categoryId],
+    ['e.payment_method_id = ?', paymentMethodId],
+    ['(e.note LIKE ? OR CAST(e.amount AS TEXT) LIKE ?)', like, like],
+  ];
+  const active = conditions.filter(([, value]) => value);
+  const whereSql = active.length ? `WHERE ${active.map(([sql]) => sql).join(' AND ')}` : '';
+  const params = active.flatMap(([, ...values]) => values).filter((v) => v !== undefined);
+  // Coerce to a positive integer so the value can never carry SQL, even if a
+  // caller passes an unexpected type at runtime.
+  const safeLimit = Number.isFinite(limit) ? Math.floor(Number(limit)) : 0;
   const limitSql = safeLimit > 0 ? `LIMIT ${safeLimit}` : '';
-  const rows = await sqlite.getAllAsync<ExpenseJoinRow>(
-    `SELECT e.*,
+  // Column order matters: the JSON export serializes these rows as they are.
+  const rows = await getRawDb().getAllAsync<ExpenseRow>(
+    `SELECT e.id, e.amount, e.category_id AS categoryId, e.payment_method_id AS paymentMethodId,
+            e.date, e.note, e.attachment_path AS attachmentPath, e.recurring_id AS recurringId,
+            e.created_at AS createdAt, e.updated_at AS updatedAt,
             c.name AS categoryName, c.icon AS categoryIcon, c.color AS categoryColor,
             p.name AS paymentMethodName, p.icon AS paymentMethodIcon
      FROM expenses e
@@ -138,7 +89,11 @@ export async function listExpenses(filter: ExpenseFilter = {}): Promise<ExpenseW
      ${limitSql}`,
     params
   );
-  return rows.map(mapExpenseRow);
+  return rows.map((r) => ({
+    ...r,
+    createdAt: new Date(r.createdAt),
+    updatedAt: new Date(r.updatedAt),
+  }));
 }
 
 export async function monthTotal(month: Date | string = new Date()): Promise<number> {
