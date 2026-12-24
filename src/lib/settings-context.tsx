@@ -30,10 +30,28 @@ const DEFAULT_SETTINGS: AppSettings = {
   biometricEnabled: false,
 };
 
-function toRaw(value: AppSettings[keyof AppSettings]): string {
-  if (typeof value === 'boolean') return value ? '1' : '0';
-  if (typeof value === 'number') return String(value);
-  return String(value);
+/** Decodes each setting from its stored string form. */
+const PARSERS: { [K in keyof AppSettings]: (raw: string) => AppSettings[K] } = {
+  currency: (raw) => raw,
+  theme: (raw) => raw as ThemePref,
+  reminderEnabled: (raw) => raw === '1',
+  reminderTime: (raw) => raw,
+  autoLockMinutes: (raw) => parseInt(raw, 10) || DEFAULT_SETTINGS.autoLockMinutes,
+  biometricEnabled: (raw) => raw === '1',
+};
+
+function toRaw(value: string | number | boolean): string {
+  return typeof value === 'boolean' ? (value ? '1' : '0') : String(value);
+}
+
+async function loadSettings(): Promise<AppSettings> {
+  const settings = { ...DEFAULT_SETTINGS };
+  const read = async <K extends keyof AppSettings>(key: K) => {
+    const raw = await getSetting(key);
+    if (raw != null) settings[key] = PARSERS[key](raw);
+  };
+  for (const key of Object.keys(PARSERS) as Array<keyof AppSettings>) await read(key);
+  return settings;
 }
 
 type Ctx = {
@@ -50,29 +68,16 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [ready, setReady] = useState(false);
 
-  const load = useCallback(async () => {
-    const keys = Object.keys(DEFAULT_SETTINGS) as Array<keyof AppSettings>;
-    const next: AppSettings = { ...DEFAULT_SETTINGS };
-    for (const k of keys) {
-      const raw = await getSetting(k);
-      if (raw == null) continue;
-      if (k === 'reminderEnabled' || k === 'biometricEnabled') {
-        (next as any)[k] = raw === '1';
-      } else if (k === 'autoLockMinutes') {
-        (next as any)[k] = parseInt(raw, 10) || DEFAULT_SETTINGS.autoLockMinutes;
-      } else {
-        (next as any)[k] = raw;
-      }
-    }
-    setSettings(next);
-    setReady(true);
-  }, []);
-
   useEffect(() => {
     if (!dbReady) return;
-    load();
-  }, [dbReady, load]);
+    loadSettings().then((loaded) => {
+      setSettings(loaded);
+      setReady(true);
+    });
+  }, [dbReady]);
 
+  // Kept separate from `updateMany`, whose transaction could overlap another
+  // one if two single-setting updates were made in quick succession.
   const update = useCallback(
     async <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => {
       await setSetting(key, toRaw(value));
@@ -82,13 +87,9 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   );
 
   const updateMany = useCallback(async (partial: Partial<AppSettings>) => {
-    const keys = Object.keys(partial) as Array<keyof AppSettings>;
-    if (keys.length === 0) return;
-    const batch: Record<string, string> = {};
-    for (const key of keys) {
-      batch[key] = toRaw(partial[key]!);
-    }
-    await setSettingsBatch(batch);
+    await setSettingsBatch(
+      Object.fromEntries(Object.entries(partial).map(([key, value]) => [key, toRaw(value)]))
+    );
     setSettings((prev) => ({ ...prev, ...partial }));
   }, []);
 
