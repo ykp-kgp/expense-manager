@@ -181,9 +181,9 @@ export async function authenticateBiometric(): Promise<boolean> {
   return result.success;
 }
 
-export async function getPinForBackup(): Promise<{ salt: string } | null> {
-  const salt = await SecureStore.getItemAsync(KEY_PIN_SALT);
-  return salt ? { salt } : null;
+/** Salt of the current PIN, reused as the salt for new backups. */
+export async function getPinSalt(): Promise<string | null> {
+  return SecureStore.getItemAsync(KEY_PIN_SALT);
 }
 
 /**
