@@ -19,6 +19,7 @@ import {
   authenticateBiometric,
   isBiometricAvailable,
   isBiometricEnabled,
+  type PinVerifyResult,
 } from '@/lib/auth';
 
 const MAX_PIN = 6;
@@ -56,7 +57,7 @@ export default function Lock() {
     [markUnlocked]
   );
 
-  const failFor = useCallback((res: { lockedUntil: number | null; attemptsRemaining: number; locked: boolean }) => {
+  const failFor = useCallback((res: PinVerifyResult) => {
     setLockedUntil(res.lockedUntil);
     setAttemptsRemaining(res.attemptsRemaining);
     if (res.locked && res.lockedUntil) {
@@ -108,11 +109,10 @@ export default function Lock() {
   useEffect(() => {
     if (locked || pin.length < 4 || pin === lastChecked.current) return;
 
-    const known = pinLength != null;
     const atFullLength = pin.length === maxLen;
     // For legacy PINs of unknown length, opportunistically check for a match at
     // any length ≥ 4 (without counting), and count only at the maximum length.
-    const legacyProbe = !known && pin.length >= 4 && pin.length < maxLen;
+    const legacyProbe = pinLength == null && pin.length < maxLen;
     if (!atFullLength && !legacyProbe) return;
 
     lastChecked.current = pin;

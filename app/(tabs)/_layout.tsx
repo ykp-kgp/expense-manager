@@ -1,8 +1,15 @@
 import { Tabs } from 'expo-router';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, type ColorValue } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import type { IconName } from '@/components/ui';
 import { useAppTheme } from '@/theme';
 import { typography } from '@/theme/tokens';
+
+const tabIcon =
+  (active: IconName, inactive: IconName) =>
+  ({ color, size, focused }: { color: ColorValue; size: number; focused: boolean }) => (
+    <MaterialCommunityIcons name={focused ? active : inactive} color={color} size={size} />
+  );
 
 export default function TabsLayout() {
   const { ios } = useAppTheme();
@@ -28,55 +35,19 @@ export default function TabsLayout() {
     >
       <Tabs.Screen
         name="index"
-        options={{
-          title: 'Summary',
-          tabBarIcon: ({ color, size, focused }) => (
-            <MaterialCommunityIcons
-              name={focused ? 'chart-box' : 'chart-box-outline'}
-              color={color}
-              size={size}
-            />
-          ),
-        }}
+        options={{ title: 'Summary', tabBarIcon: tabIcon('chart-box', 'chart-box-outline') }}
       />
       <Tabs.Screen
         name="transactions"
-        options={{
-          title: 'Activity',
-          tabBarIcon: ({ color, size, focused }) => (
-            <MaterialCommunityIcons
-              name={focused ? 'calendar-text' : 'calendar-text-outline'}
-              color={color}
-              size={size}
-            />
-          ),
-        }}
+        options={{ title: 'Activity', tabBarIcon: tabIcon('calendar-text', 'calendar-text-outline') }}
       />
       <Tabs.Screen
         name="reports"
-        options={{
-          title: 'Insights',
-          tabBarIcon: ({ color, size, focused }) => (
-            <MaterialCommunityIcons
-              name={focused ? 'chart-pie' : 'chart-arc'}
-              color={color}
-              size={size}
-            />
-          ),
-        }}
+        options={{ title: 'Insights', tabBarIcon: tabIcon('chart-pie', 'chart-arc') }}
       />
       <Tabs.Screen
         name="settings"
-        options={{
-          title: 'Settings',
-          tabBarIcon: ({ color, size, focused }) => (
-            <MaterialCommunityIcons
-              name={focused ? 'cog' : 'cog-outline'}
-              color={color}
-              size={size}
-            />
-          ),
-        }}
+        options={{ title: 'Settings', tabBarIcon: tabIcon('cog', 'cog-outline') }}
       />
     </Tabs>
   );
