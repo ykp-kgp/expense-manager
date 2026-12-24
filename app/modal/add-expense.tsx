@@ -17,6 +17,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import { DateField } from '@/components/DateField';
 import { IconChips } from '@/components/IconChips';
+import { confirmDelete } from '@/lib/confirm';
 import { useDb } from '@/lib/db-context';
 import { useSettings } from '@/lib/settings-context';
 import { createExpense, deleteExpense, getExpense, updateExpense } from '@/lib/queries';
@@ -157,20 +158,13 @@ export default function AddExpenseScreen() {
     }
   };
 
-  const remove = async () => {
+  const remove = () => {
     if (!editingId) return;
-    Alert.alert('Delete expense?', 'This cannot be undone.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          await deleteExpense(editingId);
-          bump();
-          router.back();
-        },
-      },
-    ]);
+    confirmDelete('Delete expense?', async () => {
+      await deleteExpense(editingId);
+      bump();
+      router.back();
+    });
   };
 
   if (editingId && !loaded) {

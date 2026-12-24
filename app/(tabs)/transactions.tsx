@@ -1,10 +1,11 @@
 import { useCallback, useMemo, useState } from 'react';
-import { View, StyleSheet, SectionList, Alert, Pressable } from 'react-native';
+import { View, StyleSheet, SectionList, Pressable } from 'react-native';
 import { Menu } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { format } from 'date-fns';
+import { confirmDelete } from '@/lib/confirm';
 import { useDb } from '@/lib/db-context';
 import { useReloadOnFocus } from '@/lib/hooks';
 import { useSettings } from '@/lib/settings-context';
@@ -106,18 +107,11 @@ export default function Transactions() {
   };
 
   const deleteSelected = () => {
-    Alert.alert(`Delete ${plural(selected.size, 'expense')}?`, 'This cannot be undone.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          for (const id of selected) await deleteExpense(id);
-          setSelected(new Set());
-          bump();
-        },
-      },
-    ]);
+    confirmDelete(`Delete ${plural(selected.size, 'expense')}?`, async () => {
+      for (const id of selected) await deleteExpense(id);
+      setSelected(new Set());
+      bump();
+    });
   };
 
   const catLabel = categoryId ? categories.find((c) => c.id === categoryId)?.name ?? 'Category' : 'Category';

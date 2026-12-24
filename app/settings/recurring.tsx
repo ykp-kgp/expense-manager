@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { View, StyleSheet, Pressable, Alert } from 'react-native';
+import { View, StyleSheet, Pressable } from 'react-native';
 import { Switch } from 'react-native-paper';
 import { useRouter } from 'expo-router';
 import {
@@ -8,6 +8,7 @@ import {
   updateRecurringRule,
   type RecurringRuleRow,
 } from '@/lib/queries';
+import { confirmDelete } from '@/lib/confirm';
 import { useDb } from '@/lib/db-context';
 import { useReloadOnFocus } from '@/lib/hooks';
 import { useSettings } from '@/lib/settings-context';
@@ -44,17 +45,10 @@ export default function RecurringList() {
   };
 
   const remove = (id: number) => {
-    Alert.alert('Delete recurring rule?', 'This cannot be undone.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          await deleteRecurringRule(id);
-          bump();
-        },
-      },
-    ]);
+    confirmDelete('Delete recurring rule?', async () => {
+      await deleteRecurringRule(id);
+      bump();
+    });
   };
 
   return (
