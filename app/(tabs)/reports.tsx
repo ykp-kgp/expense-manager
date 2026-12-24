@@ -1,6 +1,5 @@
 import { useCallback, useState } from 'react';
-import { View, StyleSheet, Dimensions, Pressable } from 'react-native';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { View, StyleSheet, Dimensions } from 'react-native';
 import { addMonths, format, subMonths } from 'date-fns';
 import { PieChart, BarChart } from 'react-native-gifted-charts';
 import { useReloadOnFocus } from '@/lib/hooks';
@@ -13,7 +12,7 @@ import {
   type MonthTotal,
 } from '@/lib/queries';
 import { formatCurrency, monthKey } from '@/lib/format';
-import { AppText, Screen, LargeTitle } from '@/components/ui';
+import { AppText, EmptyState, Eyebrow, LargeTitle, Screen, Separator, StepButton } from '@/components/ui';
 import { useAppTheme } from '@/theme';
 import { radius, spacing } from '@/theme/tokens';
 
@@ -63,7 +62,7 @@ export default function Reports() {
         {/* Month switcher + total */}
         <View style={[styles.card, { backgroundColor: p.groupedCard }]}>
           <View style={styles.monthRow}>
-            <StepButton icon="chevron-left" onPress={() => setMonth((m) => subMonths(m, 1))} />
+            <StepButton icon="chevron-left" size={36} onPress={() => setMonth((m) => subMonths(m, 1))} />
             <View style={styles.monthCenter}>
               <AppText variant="subhead" tone="secondary">{format(month, 'MMMM yyyy')}</AppText>
               <AppText variant="title1" weight="700" style={{ marginTop: 2 }}>
@@ -72,6 +71,7 @@ export default function Reports() {
             </View>
             <StepButton
               icon="chevron-right"
+              size={36}
               disabled={atCurrentMonth}
               onPress={() => setMonth((m) => addMonths(m, 1))}
             />
@@ -80,12 +80,14 @@ export default function Reports() {
 
         {/* By category */}
         <View style={styles.group}>
-          <AppText variant="footnote" tone="secondary" style={styles.groupTitle}>
-            BY CATEGORY
-          </AppText>
+          <Eyebrow style={styles.groupTitle}>By category</Eyebrow>
           <View style={[styles.card, { backgroundColor: p.groupedCard }]}>
             {pieData.length === 0 ? (
-              <EmptyBlock label="No expenses this month yet." />
+              <EmptyState
+                icon="chart-arc"
+                text="No expenses this month yet."
+                style={{ paddingVertical: spacing.xl }}
+              />
             ) : (
               <View style={{ alignItems: 'center' }}>
                 <PieChart
@@ -108,9 +110,7 @@ export default function Reports() {
                         <AppText variant="body" style={{ flex: 1 }} numberOfLines={1}>{c.name}</AppText>
                         <AppText variant="body" weight="600">{formatCurrency(c.total, settings.currency)}</AppText>
                       </View>
-                      {i < byCat.length - 1 ? (
-                        <View style={[styles.sep, { backgroundColor: p.separator }]} />
-                      ) : null}
+                      {i < byCat.length - 1 ? <Separator inset={22} /> : null}
                     </View>
                   ))}
                 </View>
@@ -121,9 +121,7 @@ export default function Reports() {
 
         {/* Trend */}
         <View style={styles.group}>
-          <AppText variant="footnote" tone="secondary" style={styles.groupTitle}>
-            LAST 6 MONTHS
-          </AppText>
+          <Eyebrow style={styles.groupTitle}>Last 6 months</Eyebrow>
           <View style={[styles.card, { backgroundColor: p.groupedCard }]}>
             <BarChart
               data={barData}
@@ -146,54 +144,14 @@ export default function Reports() {
   );
 }
 
-function StepButton({
-  icon,
-  onPress,
-  disabled,
-}: {
-  icon: 'chevron-left' | 'chevron-right';
-  onPress: () => void;
-  disabled?: boolean;
-}) {
-  const { ios } = useAppTheme();
-  const p = ios.palette;
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      hitSlop={8}
-      style={({ pressed }) => [
-        styles.step,
-        { backgroundColor: p.fill },
-        pressed && !disabled ? { opacity: 0.6 } : null,
-      ]}
-    >
-      <MaterialCommunityIcons name={icon} size={22} color={disabled ? p.tertiaryLabel : p.tint} />
-    </Pressable>
-  );
-}
-
-function EmptyBlock({ label }: { label: string }) {
-  const { ios } = useAppTheme();
-  return (
-    <View style={styles.empty}>
-      <MaterialCommunityIcons name="chart-arc" size={28} color={ios.palette.tertiaryLabel} />
-      <AppText variant="subhead" tone="secondary">{label}</AppText>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   body: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, gap: spacing.xxl },
   card: { borderRadius: radius.lg, padding: spacing.lg },
   monthRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   monthCenter: { alignItems: 'center', flex: 1 },
-  step: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   group: { gap: spacing.sm },
-  groupTitle: { marginLeft: spacing.xs, letterSpacing: 0.5 },
+  groupTitle: { marginLeft: spacing.xs },
   legend: { marginTop: spacing.lg, width: '100%' },
   legendRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: spacing.sm, gap: spacing.md },
   dot: { width: 10, height: 10, borderRadius: 5 },
-  sep: { height: StyleSheet.hairlineWidth, marginLeft: 22 },
-  empty: { paddingVertical: spacing.xl, alignItems: 'center', gap: spacing.sm },
 });

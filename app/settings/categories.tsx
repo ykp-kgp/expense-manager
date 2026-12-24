@@ -1,5 +1,5 @@
 import { useDb } from '@/lib/db-context';
-import { Screen, Section, Row } from '@/components/ui';
+import { Screen, Section, Row, type IconName } from '@/components/ui';
 
 export default function Categories() {
   const { categories } = useDb();
@@ -13,7 +13,7 @@ export default function Categories() {
           <Row
             key={c.id}
             title={c.name}
-            icon={c.icon as any}
+            icon={c.icon as IconName}
             iconBackground={c.color}
           />
         ))}

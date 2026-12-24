@@ -11,7 +11,16 @@ import { useSettings } from '@/lib/settings-context';
 import { listExpenses, deleteExpense, type ExpenseWithRefs } from '@/lib/queries';
 import { ExpenseRow } from '@/components/ExpenseRow';
 import { formatCurrency, formatDate, plural } from '@/lib/format';
-import { AppText, LargeTitle, Segmented, SearchField } from '@/components/ui';
+import {
+  AddButton,
+  AppText,
+  EmptyState,
+  LargeTitle,
+  SearchField,
+  Segmented,
+  Separator,
+  type IconName,
+} from '@/components/ui';
 import { useAppTheme } from '@/theme';
 import { radius, spacing } from '@/theme/tokens';
 
@@ -129,16 +138,7 @@ export default function Transactions() {
       ) : (
         <LargeTitle
           title="Activity"
-          trailing={
-            <Pressable
-              onPress={() => router.push('/modal/add-expense')}
-              hitSlop={10}
-              accessibilityLabel="Add expense"
-              style={({ pressed }) => [styles.addBtn, pressed && { opacity: 0.5 }]}
-            >
-              <MaterialCommunityIcons name="plus" size={26} color={p.tint} />
-            </Pressable>
-          }
+          trailing={<AddButton onPress={() => router.push('/modal/add-expense')} />}
         />
       )}
 
@@ -199,10 +199,12 @@ export default function Transactions() {
           </View>
         )}
         ListEmptyComponent={
-          <View style={styles.empty}>
-            <MaterialCommunityIcons name="magnify" size={30} color={p.tertiaryLabel} />
-            <AppText variant="subhead" tone="secondary">No expenses match your filters.</AppText>
-          </View>
+          <EmptyState
+            icon="magnify"
+            iconSize={30}
+            text="No expenses match your filters."
+            style={{ paddingVertical: spacing.xxxl }}
+          />
         }
         renderItem={({ item, index, section }) => {
           const first = index === 0;
@@ -223,7 +225,7 @@ export default function Transactions() {
                 onPress={() => onItemPress(item)}
                 onLongPress={() => toggleSelect(item.id)}
               />
-              {!last ? <View style={[styles.sep, { backgroundColor: p.separator }]} /> : null}
+              {!last ? <Separator inset={64} /> : null}
             </View>
           );
         }}
@@ -240,7 +242,7 @@ function FilterChip({
 }: {
   label: string;
   active: boolean;
-  icon: keyof typeof MaterialCommunityIcons.glyphMap;
+  icon: IconName;
   onPress: () => void;
 }) {
   const { ios } = useAppTheme();
@@ -265,7 +267,6 @@ function FilterChip({
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  addBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   selectionBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -296,6 +297,4 @@ const styles = StyleSheet.create({
   itemWrap: { overflow: 'hidden' },
   itemFirst: { borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg },
   itemLast: { borderBottomLeftRadius: radius.lg, borderBottomRightRadius: radius.lg },
-  sep: { height: StyleSheet.hairlineWidth, marginLeft: 64 },
-  empty: { paddingVertical: spacing.xxxl, alignItems: 'center', gap: spacing.sm },
 });

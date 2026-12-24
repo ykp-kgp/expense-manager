@@ -9,7 +9,7 @@ import type { Frequency } from '@/db/schema';
 import { createRecurringRule, updateRecurringRule, listRecurringRules } from '@/lib/queries';
 import { materializeRecurring, nextRunFromStart } from '@/lib/recurring';
 import { todayISO } from '@/lib/format';
-import { AppText, Screen, Segmented } from '@/components/ui';
+import { Eyebrow, Screen, Segmented } from '@/components/ui';
 import { radius, spacing } from '@/theme/tokens';
 
 export default function RecurringEdit() {
@@ -83,13 +83,13 @@ export default function RecurringEdit() {
         <TextInput label="Amount" mode="outlined" keyboardType="numeric" value={amount} onChangeText={setAmount} />
       </View>
 
-      <Label>Category</Label>
+      <Eyebrow style={styles.label}>Category</Eyebrow>
       <IconChips items={categories} selectedId={categoryId} onSelect={setCategoryId} />
 
-      <Label>Payment method</Label>
+      <Eyebrow style={styles.label}>Payment method</Eyebrow>
       <IconChips items={paymentMethods} selectedId={paymentMethodId} onSelect={setPaymentMethodId} />
 
-      <Label>Frequency</Label>
+      <Eyebrow style={styles.label}>Frequency</Eyebrow>
       <View style={styles.inset}>
         <Segmented
           options={[
@@ -140,17 +140,9 @@ export default function RecurringEdit() {
   );
 }
 
-function Label({ children }: { children: string }) {
-  return (
-    <AppText variant="footnote" tone="secondary" style={styles.label}>
-      {children.toUpperCase()}
-    </AppText>
-  );
-}
-
 const styles = StyleSheet.create({
   inset: { paddingHorizontal: spacing.lg },
-  label: { marginTop: spacing.md, marginBottom: spacing.sm, marginLeft: spacing.lg + spacing.xs, letterSpacing: 0.5 },
+  label: { marginTop: spacing.md, marginBottom: spacing.sm, marginLeft: spacing.lg + spacing.xs },
   save: { marginTop: spacing.xl, borderRadius: radius.md },
   saveContent: { paddingVertical: spacing.xs },
 });

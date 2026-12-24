@@ -1,10 +1,9 @@
 import { View, StyleSheet, Pressable } from 'react-native';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { ExpenseWithRefs } from '@/lib/queries';
 import { formatCurrency, formatDate } from '@/lib/format';
 import { useAppTheme } from '@/theme';
-import { radius, spacing } from '@/theme/tokens';
-import { AppText } from '@/components/ui';
+import { spacing } from '@/theme/tokens';
+import { AppText, TintedIconTile, type IconName } from '@/components/ui';
 
 export function ExpenseRow({
   item,
@@ -40,9 +39,7 @@ export function ExpenseRow({
         pressed && onPress ? { backgroundColor: p.fill } : null,
       ]}
     >
-      <View style={[styles.iconWrap, { backgroundColor: color + '1F' }]}>
-        <MaterialCommunityIcons name={item.categoryIcon as any} size={19} color={color} />
-      </View>
+      <TintedIconTile icon={item.categoryIcon as IconName} color={color} />
       <View style={styles.text}>
         <AppText variant="body" weight="600" numberOfLines={1}>
           {item.categoryName}
@@ -68,13 +65,6 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md - 1,
     gap: spacing.md,
     minHeight: 56,
-  },
-  iconWrap: {
-    width: 36,
-    height: 36,
-    borderRadius: radius.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   text: { flex: 1, gap: 1 },
 });

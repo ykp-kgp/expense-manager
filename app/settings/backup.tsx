@@ -21,7 +21,7 @@ import {
 } from '@/lib/auth';
 import { useDb } from '@/lib/db-context';
 import { errorMessage, formatDate } from '@/lib/format';
-import { AppText, Screen, Card, AppDialog } from '@/components/ui';
+import { AppDialog, AppText, Card, Eyebrow, Screen } from '@/components/ui';
 import { useAppTheme } from '@/theme';
 import { radius, spacing } from '@/theme/tokens';
 
@@ -131,7 +131,7 @@ export default function BackupScreen() {
       </View>
 
       <View style={{ gap: spacing.sm }}>
-        <AppText variant="footnote" tone="secondary" style={styles.groupTitle}>GOOGLE DRIVE</AppText>
+        <Eyebrow style={styles.groupTitle}>Google Drive</Eyebrow>
         <Card style={{ gap: spacing.md }}>
           <View style={styles.statusRow}>
             <View style={{ flex: 1 }}>
@@ -177,7 +177,7 @@ export default function BackupScreen() {
       </View>
 
       <View style={{ gap: spacing.sm }}>
-        <AppText variant="footnote" tone="secondary" style={styles.groupTitle}>HOW BACKUP WORKS</AppText>
+        <Eyebrow style={styles.groupTitle}>How backup works</Eyebrow>
         <Card style={{ gap: spacing.md }}>
           <Step n="1" text="The app creates a snapshot of your expenses." />
           <Step n="2" text="The snapshot is encrypted with a key derived from your PIN." />
@@ -267,7 +267,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     alignItems: 'center',
   },
-  groupTitle: { marginLeft: spacing.xs, letterSpacing: 0.5 },
+  groupTitle: { marginLeft: spacing.xs },
   statusRow: { flexDirection: 'row', alignItems: 'center' },
   btn: { borderRadius: radius.md },
   actions: { flexDirection: 'row', gap: spacing.sm },

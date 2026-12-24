@@ -21,7 +21,7 @@ import { useDb } from '@/lib/db-context';
 import { useSettings } from '@/lib/settings-context';
 import { createExpense, deleteExpense, getExpense, updateExpense } from '@/lib/queries';
 import { CURRENCY_SYMBOLS, sanitizeAmount, todayISO } from '@/lib/format';
-import { AppText } from '@/components/ui';
+import { AppText, Eyebrow } from '@/components/ui';
 import { useAppTheme } from '@/theme';
 import { radius, spacing } from '@/theme/tokens';
 
@@ -186,9 +186,7 @@ export default function AddExpenseScreen() {
       <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
         {/* Amount */}
         <Pressable style={styles.amountBox} onPress={() => amountRef.current?.focus()}>
-          <AppText variant="footnote" tone="secondary" style={styles.eyebrow}>
-            AMOUNT
-          </AppText>
+          <Eyebrow style={{ marginBottom: spacing.xs }}>Amount</Eyebrow>
           <View style={styles.amountRow}>
             <AppText weight="700" style={[styles.amountText, { color: p.label }]}>
               {symbol}
@@ -206,10 +204,10 @@ export default function AddExpenseScreen() {
           </View>
         </Pressable>
 
-        <Label>Category</Label>
+        <Eyebrow style={styles.label}>Category</Eyebrow>
         <IconChips items={categories} selectedId={categoryId} onSelect={setCategoryId} />
 
-        <Label>Payment method</Label>
+        <Eyebrow style={styles.label}>Payment method</Eyebrow>
         <IconChips items={paymentMethods} selectedId={paymentMethodId} onSelect={setPaymentMethodId} />
 
         <View style={styles.inset}>
@@ -287,14 +285,6 @@ export default function AddExpenseScreen() {
   );
 }
 
-function Label({ children }: { children: string }) {
-  return (
-    <AppText variant="footnote" tone="secondary" style={styles.label}>
-      {children.toUpperCase()}
-    </AppText>
-  );
-}
-
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   center: { alignItems: 'center', justifyContent: 'center' },
@@ -303,8 +293,7 @@ const styles = StyleSheet.create({
   amountRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   amountText: { fontSize: 48, lineHeight: 56, fontWeight: '700' },
   amountInput: { minWidth: 80, padding: 0, textAlign: 'center' },
-  eyebrow: { letterSpacing: 0.5, marginBottom: spacing.xs },
-  label: { marginTop: spacing.lg, marginBottom: spacing.sm, marginLeft: spacing.lg + spacing.xs, letterSpacing: 0.5 },
+  label: { marginTop: spacing.lg, marginBottom: spacing.sm, marginLeft: spacing.lg + spacing.xs },
   inset: { paddingHorizontal: spacing.lg },
   dateRow: {
     flexDirection: 'row',

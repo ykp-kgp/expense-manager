@@ -12,12 +12,22 @@ import {
   type BudgetProgress,
 } from '@/lib/queries';
 import { CURRENCY_SYMBOLS, formatCurrency, monthKey } from '@/lib/format';
-import { AppText, Screen, Section, AppDialog } from '@/components/ui';
+import {
+  AppDialog,
+  AppText,
+  ICON_TILE_SIZE,
+  IconTile,
+  ProgressBar,
+  Screen,
+  Section,
+  Separator,
+  StepButton,
+  type IconName,
+} from '@/components/ui';
 import { useAppTheme } from '@/theme';
-import { radius, spacing } from '@/theme/tokens';
+import { spacing } from '@/theme/tokens';
 
-const ICON_TILE = 29;
-const TEXT_INSET = ICON_TILE + spacing.md; // name/track start, past the icon tile
+const TEXT_INSET = ICON_TILE_SIZE + spacing.md; // name/track start, past the icon tile
 
 export default function BudgetsScreen() {
   const { categories, ready, version, bump } = useDb();
@@ -76,12 +86,13 @@ export default function BudgetsScreen() {
     <Screen scroll>
       {/* Month selector */}
       <View style={styles.monthRow}>
-        <StepButton icon="chevron-left" onPress={() => setMonth((m) => subMonths(m, 1))} />
+        <StepButton icon="chevron-left" size={40} onPress={() => setMonth((m) => subMonths(m, 1))} />
         <AppText variant="title3" weight="700">
           {format(month, 'MMMM yyyy')}
         </AppText>
         <StepButton
           icon="chevron-right"
+          size={40}
           disabled={atCurrentMonth}
           onPress={() => setMonth((m) => addMonths(m, 1))}
         />
@@ -102,7 +113,7 @@ export default function BudgetsScreen() {
           <BudgetRow
             key={c.id}
             name={c.name}
-            icon={(c.icon as keyof typeof MaterialCommunityIcons.glyphMap) ?? 'tag-outline'}
+            icon={(c.icon as IconName) ?? 'tag-outline'}
             color={c.color}
             currency={settings.currency}
             existing={budgets.find((b) => b.categoryId === c.id) ?? null}
@@ -160,7 +171,7 @@ function BudgetRow({
   isLast,
 }: {
   name: string;
-  icon: keyof typeof MaterialCommunityIcons.glyphMap;
+  icon: IconName;
   color?: string;
   currency: string;
   existing: BudgetProgress | null;
@@ -172,9 +183,7 @@ function BudgetRow({
   const p = ios.palette;
   const has = !!existing;
   const ratio = has && existing!.amount > 0 ? existing!.spent / existing!.amount : 0;
-  const pct = Math.min(ratio, 1);
   const over = has && existing!.spent > existing!.amount;
-  const barColor = over ? p.negative : color ?? p.tint;
 
   return (
     <View>
@@ -184,9 +193,7 @@ function BudgetRow({
         style={({ pressed }) => [styles.row, pressed && { backgroundColor: p.fill }]}
       >
         <View style={styles.rowLine}>
-          <View style={[styles.iconTile, { backgroundColor: color ?? p.tint }]}>
-            <MaterialCommunityIcons name={icon} size={17} color={p.onTint} />
-          </View>
+          <IconTile icon={icon} background={color ?? p.tint} />
           <View style={styles.rowText}>
             <AppText variant="body" weight="600" numberOfLines={1}>
               {name}
@@ -215,43 +222,15 @@ function BudgetRow({
           <MaterialCommunityIcons name="chevron-right" size={20} color={p.tertiaryLabel} />
         </View>
         {has ? (
-          <View style={[styles.track, { backgroundColor: p.fill }]}>
-            <View style={[styles.fill, { width: `${pct * 100}%`, backgroundColor: barColor }]} />
-          </View>
+          <ProgressBar
+            ratio={ratio}
+            color={over ? p.negative : color ?? p.tint}
+            style={{ marginLeft: TEXT_INSET }}
+          />
         ) : null}
       </Pressable>
-      {!isLast ? (
-        <View style={[styles.separator, { backgroundColor: p.separator }]} />
-      ) : null}
+      {!isLast ? <Separator inset={spacing.lg + TEXT_INSET} /> : null}
     </View>
-  );
-}
-
-function StepButton({
-  icon,
-  onPress,
-  disabled,
-}: {
-  icon: 'chevron-left' | 'chevron-right';
-  onPress: () => void;
-  disabled?: boolean;
-}) {
-  const { ios } = useAppTheme();
-  const p = ios.palette;
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      hitSlop={8}
-      accessibilityRole="button"
-      style={({ pressed }) => [
-        styles.step,
-        { backgroundColor: p.fill },
-        pressed && !disabled ? { opacity: 0.6 } : null,
-      ]}
-    >
-      <MaterialCommunityIcons name={icon} size={22} color={disabled ? p.tertiaryLabel : p.tint} />
-    </Pressable>
   );
 }
 
@@ -263,22 +242,11 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     marginBottom: spacing.md,
   },
-  step: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
 
   row: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md, gap: spacing.sm },
   rowLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 36 },
-  iconTile: {
-    width: ICON_TILE,
-    height: ICON_TILE,
-    borderRadius: radius.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   rowText: { flex: 1, gap: 1 },
   value: { flexShrink: 0 },
-  track: { height: 6, borderRadius: 3, overflow: 'hidden', marginLeft: TEXT_INSET },
-  fill: { height: 6, borderRadius: 3 },
-  separator: { height: StyleSheet.hairlineWidth, marginLeft: spacing.lg + TEXT_INSET },
 
   dialogHint: { marginBottom: spacing.md },
   dialogError: { marginTop: spacing.sm },
