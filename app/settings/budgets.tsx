@@ -55,28 +55,23 @@ export default function BudgetsScreen() {
 
   const save = async () => {
     if (!editing) return;
-    const trimmed = draft.trim();
     // Empty or zero clears the budget; any other non-numeric input is rejected
     // so a typo can't silently delete an existing budget.
-    if (trimmed !== '') {
-      const amount = Number(trimmed);
-      if (!Number.isFinite(amount) || amount < 0) {
-        setError('Enter a valid amount.');
-        return;
-      }
+    const amount = Number(draft.trim());
+    if (!Number.isFinite(amount) || amount < 0) {
+      setError('Enter a valid amount.');
+      return;
     }
-    const amount = parseFloat(trimmed);
-    if (isNaN(amount) || amount <= 0) {
+    if (amount > 0) {
+      await upsertBudget({ categoryId: editing.categoryId, month: monthKey(month), amount });
+    } else {
       const existing = budgets.find((b) => b.categoryId === editing.categoryId);
       if (existing) await deleteBudget(existing.id);
-    } else {
-      await upsertBudget({ categoryId: editing.categoryId, month: monthKey(month), amount });
     }
     setEditing(null);
     setDraft('');
     setError(null);
-    bump();
-    load();
+    bump(); // reloads the list through `version`
   };
 
   const atCurrentMonth = monthKey(month) === monthKey();
@@ -181,9 +176,8 @@ function BudgetRow({
 }) {
   const { ios } = useAppTheme();
   const p = ios.palette;
-  const has = !!existing;
-  const ratio = has && existing!.amount > 0 ? existing!.spent / existing!.amount : 0;
-  const over = has && existing!.spent > existing!.amount;
+  const ratio = existing && existing.amount > 0 ? existing.spent / existing.amount : 0;
+  const over = !!existing && existing.spent > existing.amount;
 
   return (
     <View>
@@ -200,15 +194,15 @@ function BudgetRow({
             </AppText>
             <AppText
               variant="footnote"
-              tone={has ? (over ? 'negative' : 'secondary') : 'tertiary'}
+              tone={existing ? (over ? 'negative' : 'secondary') : 'tertiary'}
               numberOfLines={1}
             >
-              {has
-                ? `${formatCurrency(existing!.spent, currency)} of ${formatCurrency(existing!.amount, currency)}`
+              {existing
+                ? `${formatCurrency(existing.spent, currency)} of ${formatCurrency(existing.amount, currency)}`
                 : 'Not set'}
             </AppText>
           </View>
-          {has ? (
+          {existing ? (
             <AppText
               variant="subhead"
               weight="600"
@@ -221,7 +215,7 @@ function BudgetRow({
           ) : null}
           <MaterialCommunityIcons name="chevron-right" size={20} color={p.tertiaryLabel} />
         </View>
-        {has ? (
+        {existing ? (
           <ProgressBar
             ratio={ratio}
             color={over ? p.negative : color ?? p.tint}
