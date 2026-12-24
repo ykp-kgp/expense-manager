@@ -1,11 +1,6 @@
 import { useState } from 'react';
 import { StyleSheet, View, Alert } from 'react-native';
-import {
-  Switch,
-  Button,
-  TextInput,
-  RadioButton,
-} from 'react-native-paper';
+import { Switch } from 'react-native-paper';
 import { useRouter } from 'expo-router';
 import { useSettings, type ThemePref } from '@/lib/settings-context';
 import {
@@ -13,20 +8,29 @@ import {
   parseHHMM,
   formatTimeLabel,
   errorMessage,
+  plural,
 } from '@/lib/format';
 import {
   cancelDailyReminder,
   scheduleDailyReminder,
   ensureNotificationPermission,
 } from '@/lib/notifications';
-import { setBiometricEnabled, isBiometricAvailable, setPin, verifyPin, rememberBackupPin } from '@/lib/auth';
+import { setBiometricEnabled, isBiometricAvailable } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
 import { useHour12 } from '@/lib/hooks';
 import { exportExpensesCsv, exportExpensesJson, shareFile } from '@/lib/export';
-import { AppText, Screen, Section, Row, LargeTitle, Segmented, AppDialog } from '@/components/ui';
+import { Screen, Section, Row, LargeTitle, Segmented } from '@/components/ui';
+import { ChangePinDialog } from '@/components/ChangePinDialog';
+import { OptionDialog } from '@/components/OptionDialog';
 import { ReminderTimePicker } from '@/components/ReminderTimePicker';
 import { useAppTheme } from '@/theme';
 import { spacing } from '@/theme/tokens';
+
+const CURRENCY_OPTIONS = Object.entries(CURRENCY_SYMBOLS).map(([code, symbol]) => ({
+  value: code,
+  label: `${code} (${symbol})`,
+}));
+const AUTO_LOCK_OPTIONS = [1, 2, 5, 15, 60].map((m) => ({ value: String(m), label: plural(m, 'minute') }));
 
 export default function Settings() {
   const { ios } = useAppTheme();
@@ -39,12 +43,10 @@ export default function Settings() {
   const [pinOpen, setPinOpen] = useState(false);
   const [autoLockOpen, setAutoLockOpen] = useState(false);
 
-  const [currentPin, setCurrentPin] = useState('');
-  const [newPin, setNewPin] = useState('');
-  const [pinError, setPinError] = useState<string | null>(null);
-
   // Presentation follows the device's clock format; storage is always 24h.
   const hour12 = useHour12();
+  const reminder = parseHHMM(settings.reminderTime);
+  const reminderLabel = formatTimeLabel(reminder.hour, reminder.minute, hour12);
 
   const toggleReminder = async (enabled: boolean) => {
     if (enabled) {
@@ -53,8 +55,7 @@ export default function Settings() {
         Alert.alert('Permission denied', 'Enable notifications in system settings.');
         return;
       }
-      const { hour, minute } = parseHHMM(settings.reminderTime);
-      await scheduleDailyReminder(hour, minute);
+      await scheduleDailyReminder(reminder.hour, reminder.minute);
     } else {
       await cancelDailyReminder();
     }
@@ -85,37 +86,9 @@ export default function Settings() {
     setReminderOpen(false);
   };
 
-  const changePin = async () => {
-    setPinError(null);
-    if (!(await verifyPin(currentPin))) {
-      setPinError('Current PIN is incorrect.');
-      return;
-    }
-    if (!/^\d{4,6}$/.test(newPin)) {
-      setPinError('New PIN must be 4–6 digits.');
-      return;
-    }
-    await setPin(newPin);
-    // Keep the biometric backup shortcut in sync with the new PIN (no-op when
-    // biometrics are off).
-    await rememberBackupPin(newPin);
-    setPinOpen(false);
-    setCurrentPin('');
-    setNewPin('');
-    Alert.alert('PIN updated');
-  };
-
-  const exportCsv = async () => {
+  const runExport = async (create: () => Promise<string>, mime: string) => {
     try {
-      await shareFile(await exportExpensesCsv(), 'text/csv');
-    } catch (e) {
-      Alert.alert('Export failed', errorMessage(e));
-    }
-  };
-
-  const exportJson = async () => {
-    try {
-      await shareFile(await exportExpensesJson(), 'application/json');
+      await shareFile(await create(), mime);
     } catch (e) {
       Alert.alert('Export failed', errorMessage(e));
     }
@@ -179,26 +152,14 @@ export default function Settings() {
         <Section header="Reminders">
           <Row
             title="Daily reminder"
-            subtitle={
-              settings.reminderEnabled
-                ? `Every day at ${formatTimeLabel(
-                    parseHHMM(settings.reminderTime).hour,
-                    parseHHMM(settings.reminderTime).minute,
-                    hour12
-                  )}`
-                : 'Off'
-            }
+            subtitle={settings.reminderEnabled ? `Every day at ${reminderLabel}` : 'Off'}
             icon="bell-outline"
             iconBackground="#FF3B30"
             accessory={iosSwitch(settings.reminderEnabled, toggleReminder)}
           />
           <Row
             title="Reminder time"
-            value={formatTimeLabel(
-              parseHHMM(settings.reminderTime).hour,
-              parseHHMM(settings.reminderTime).minute,
-              hour12
-            )}
+            value={reminderLabel}
             icon="clock-outline"
             iconBackground="#5856D6"
             accessory="chevron"
@@ -237,14 +198,14 @@ export default function Settings() {
             icon="file-delimited-outline"
             iconBackground="#34C759"
             accessory="chevron"
-            onPress={exportCsv}
+            onPress={() => runExport(exportExpensesCsv, 'text/csv')}
           />
           <Row
             title="Export to JSON"
             icon="code-json"
             iconBackground="#8E8E93"
             accessory="chevron"
-            onPress={exportJson}
+            onPress={() => runExport(exportExpensesJson, 'application/json')}
           />
           <Row
             title="Backup & Restore"
@@ -266,19 +227,14 @@ export default function Settings() {
         </Section>
       </View>
 
-      <AppDialog visible={currencyOpen} onDismiss={() => setCurrencyOpen(false)} title="Currency" scrollable>
-        <RadioButton.Group
-          value={settings.currency}
-          onValueChange={(v) => {
-            update('currency', v);
-            setCurrencyOpen(false);
-          }}
-        >
-          {Object.keys(CURRENCY_SYMBOLS).map((c) => (
-            <RadioButton.Item key={c} label={`${c} (${CURRENCY_SYMBOLS[c]})`} value={c} />
-          ))}
-        </RadioButton.Group>
-      </AppDialog>
+      <OptionDialog
+        visible={currencyOpen}
+        title="Currency"
+        options={CURRENCY_OPTIONS}
+        value={settings.currency}
+        onSelect={(v) => update('currency', v)}
+        onClose={() => setCurrencyOpen(false)}
+      />
 
       <ReminderTimePicker
         visible={reminderOpen}
@@ -287,56 +243,16 @@ export default function Settings() {
         onSave={saveReminderTime}
       />
 
-      <AppDialog visible={autoLockOpen} onDismiss={() => setAutoLockOpen(false)} title="Auto-lock after" scrollable>
-        <RadioButton.Group
-          value={String(settings.autoLockMinutes)}
-          onValueChange={(v) => {
-            update('autoLockMinutes', parseInt(v, 10));
-            setAutoLockOpen(false);
-          }}
-        >
-          {['1', '2', '5', '15', '60'].map((m) => (
-            <RadioButton.Item key={m} value={m} label={`${m} minute${m === '1' ? '' : 's'}`} />
-          ))}
-        </RadioButton.Group>
-      </AppDialog>
+      <OptionDialog
+        visible={autoLockOpen}
+        title="Auto-lock after"
+        options={AUTO_LOCK_OPTIONS}
+        value={String(settings.autoLockMinutes)}
+        onSelect={(v) => update('autoLockMinutes', parseInt(v, 10))}
+        onClose={() => setAutoLockOpen(false)}
+      />
 
-      <AppDialog
-        visible={pinOpen}
-        onDismiss={() => setPinOpen(false)}
-        title="Change PIN"
-        actions={
-          <>
-            <Button onPress={() => setPinOpen(false)}>Cancel</Button>
-            <Button mode="contained" onPress={changePin}>Save</Button>
-          </>
-        }
-      >
-        <TextInput
-          label="Current PIN"
-          mode="outlined"
-          keyboardType="number-pad"
-          secureTextEntry
-          value={currentPin}
-          onChangeText={setCurrentPin}
-          maxLength={6}
-          style={styles.input}
-        />
-        <TextInput
-          label="New PIN (4-6 digits)"
-          mode="outlined"
-          keyboardType="number-pad"
-          secureTextEntry
-          value={newPin}
-          onChangeText={setNewPin}
-          maxLength={6}
-        />
-        {pinError ? (
-          <AppText variant="footnote" tone="negative" style={{ marginTop: spacing.sm }}>
-            {pinError}
-          </AppText>
-        ) : null}
-      </AppDialog>
+      <ChangePinDialog visible={pinOpen} onClose={() => setPinOpen(false)} />
     </Screen>
   );
 }
@@ -344,5 +260,4 @@ export default function Settings() {
 const styles = StyleSheet.create({
   body: { paddingHorizontal: spacing.lg, paddingTop: spacing.md },
   segmentRow: { padding: spacing.md },
-  input: { marginBottom: spacing.sm },
 });
