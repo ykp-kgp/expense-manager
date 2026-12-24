@@ -1,23 +1,18 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, Platform, Pressable, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { TextInput, Button } from 'react-native-paper';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { parseISO } from 'date-fns';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import { DateField } from '@/components/DateField';
 import { IconChips } from '@/components/IconChips';
 import { useDb } from '@/lib/db-context';
 import type { Frequency } from '@/db/schema';
 import { createRecurringRule, updateRecurringRule, listRecurringRules } from '@/lib/queries';
 import { materializeRecurring, nextRunFromStart } from '@/lib/recurring';
-import { formatDate, toISODate, todayISO } from '@/lib/format';
+import { todayISO } from '@/lib/format';
 import { AppText, Screen, Segmented } from '@/components/ui';
-import { useAppTheme } from '@/theme';
 import { radius, spacing } from '@/theme/tokens';
 
 export default function RecurringEdit() {
-  const { ios } = useAppTheme();
-  const p = ios.palette;
   const router = useRouter();
   const params = useLocalSearchParams<{ id?: string }>();
   const editingId = params.id ? parseInt(params.id, 10) : null;
@@ -29,7 +24,6 @@ export default function RecurringEdit() {
   const [frequency, setFrequency] = useState<Frequency>('monthly');
   const [interval, setInterval] = useState('1');
   const [startDate, setStartDate] = useState(todayISO());
-  const [showDate, setShowDate] = useState(false);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -116,24 +110,12 @@ export default function RecurringEdit() {
           style={{ marginTop: spacing.md }}
         />
 
-        <Pressable
-          onPress={() => setShowDate(true)}
-          style={[styles.dateRow, { backgroundColor: p.groupedCard }]}
-        >
-          <MaterialCommunityIcons name="calendar" size={20} color={p.tint} />
-          <AppText variant="body" style={{ flex: 1 }}>Start date</AppText>
-          <AppText variant="body" tone="secondary">{formatDate(startDate)}</AppText>
-        </Pressable>
-        {showDate ? (
-          <DateTimePicker
-            value={parseISO(startDate)}
-            mode="date"
-            onChange={(_, d) => {
-              setShowDate(Platform.OS === 'ios');
-              if (d) setStartDate(toISODate(d));
-            }}
-          />
-        ) : null}
+        <DateField
+          label="Start date"
+          value={startDate}
+          onChange={setStartDate}
+          style={{ marginTop: spacing.md }}
+        />
 
         <TextInput
           label="Note (optional)"
@@ -169,15 +151,6 @@ function Label({ children }: { children: string }) {
 const styles = StyleSheet.create({
   inset: { paddingHorizontal: spacing.lg },
   label: { marginTop: spacing.md, marginBottom: spacing.sm, marginLeft: spacing.lg + spacing.xs, letterSpacing: 0.5 },
-  dateRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    minHeight: 50,
-    borderRadius: radius.md,
-    marginTop: spacing.md,
-  },
   save: { marginTop: spacing.xl, borderRadius: radius.md },
   saveContent: { paddingVertical: spacing.xs },
 });

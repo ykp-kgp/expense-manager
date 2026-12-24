@@ -5,7 +5,6 @@ import {
   StyleSheet,
   Image,
   Alert,
-  Platform,
   Pressable,
   ActivityIndicator,
   Modal,
@@ -16,13 +15,12 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system/legacy';
-import DateTimePicker from '@react-native-community/datetimepicker';
-import { parseISO } from 'date-fns';
+import { DateField } from '@/components/DateField';
 import { IconChips } from '@/components/IconChips';
 import { useDb } from '@/lib/db-context';
 import { useSettings } from '@/lib/settings-context';
 import { createExpense, deleteExpense, getExpense, updateExpense } from '@/lib/queries';
-import { CURRENCY_SYMBOLS, formatDate, sanitizeAmount, toISODate, todayISO } from '@/lib/format';
+import { CURRENCY_SYMBOLS, sanitizeAmount, todayISO } from '@/lib/format';
 import { AppText } from '@/components/ui';
 import { useAppTheme } from '@/theme';
 import { radius, spacing } from '@/theme/tokens';
@@ -58,7 +56,6 @@ export default function AddExpenseScreen() {
   const [categoryId, setCategoryId] = useState<number | null>(null);
   const [paymentMethodId, setPaymentMethodId] = useState<number | null>(null);
   const [date, setDate] = useState(todayISO());
-  const [showDate, setShowDate] = useState(false);
   const [note, setNote] = useState('');
   const [attachment, setAttachment] = useState<string | null>(null);
   const [viewerOpen, setViewerOpen] = useState(false);
@@ -216,25 +213,7 @@ export default function AddExpenseScreen() {
         <IconChips items={paymentMethods} selectedId={paymentMethodId} onSelect={setPaymentMethodId} />
 
         <View style={styles.inset}>
-          <Pressable
-            onPress={() => setShowDate(true)}
-            style={[styles.dateRow, { backgroundColor: p.groupedCard }]}
-          >
-            <MaterialCommunityIcons name="calendar" size={20} color={p.tint} />
-            <AppText variant="body" style={{ flex: 1 }}>Date</AppText>
-            <AppText variant="body" tone="secondary">{formatDate(date)}</AppText>
-          </Pressable>
-          {showDate ? (
-            <DateTimePicker
-              value={parseISO(date)}
-              mode="date"
-              maximumDate={new Date()}
-              onChange={(_, d) => {
-                setShowDate(Platform.OS === 'ios');
-                if (d) setDate(toISODate(d));
-              }}
-            />
-          ) : null}
+          <DateField label="Date" value={date} onChange={setDate} maximumDate={new Date()} />
 
           <TextInput
             label="Note (optional)"
