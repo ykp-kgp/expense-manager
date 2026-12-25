@@ -3,14 +3,20 @@
 import { existsSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import CryptoJS from 'crypto-js';
 
 process.env.TZ = 'Asia/Kolkata';
+
+// Hermes has no global crypto, so this throws on a phone. Make it throw here too.
+CryptoJS.lib.WordArray.random = () => {
+  throw new Error('Native crypto module could not be used to get secure random number.');
+};
 
 const root = new URL('../', import.meta.url);
 const stub = (name) => new URL(`./stubs/${name}.mjs`, import.meta.url).href;
 
 const STUBS = {
-  'expo-auth-session': stub('native'),
+  expo: stub('native'),
   'expo-constants': stub('constants'),
   'expo-crypto': stub('native'),
   'expo-file-system/legacy': stub('native'),

@@ -43,6 +43,8 @@ export default function Lock() {
   const [attemptsRemaining, setAttemptsRemaining] = useState<number | null>(null);
   const [tick, setTick] = useState(Date.now());
   const lastChecked = useRef('');
+  // Ignore keys during a counted check, so two attempts can't overlap and count as one.
+  const checking = useRef(false);
 
   const maxLen = pinLength ?? MAX_PIN;
   const remainingMs = lockedUntil ? Math.max(0, lockedUntil - tick) : 0;
@@ -119,7 +121,10 @@ export default function Lock() {
     const entered = pin;
     (async () => {
       if (atFullLength) {
-        const res = await verifyPinWithLockout(entered);
+        checking.current = true;
+        const res = await verifyPinWithLockout(entered).finally(() => {
+          checking.current = false;
+        });
         if (res.ok) await unlock(entered.length);
         else failFor(res);
       } else {
@@ -130,9 +135,13 @@ export default function Lock() {
   }, [pin, locked, pinLength, maxLen, unlock, failFor]);
 
   const handleDigit = (d: string) => {
-    if (locked) return;
+    if (locked || checking.current) return;
     setError(null);
     if (pin.length < maxLen) setPin(pin + d);
+  };
+
+  const handleBackspace = () => {
+    if (!checking.current) setPin((prev) => prev.slice(0, -1));
   };
 
   const handleBio = async () => {
@@ -170,7 +179,7 @@ export default function Lock() {
         </View>
         <PinKeypad
           onDigit={handleDigit}
-          onBackspace={() => setPin((prev) => prev.slice(0, -1))}
+          onBackspace={handleBackspace}
           onBiometric={handleBio}
           showBiometric={bio && !locked}
           disabled={locked}

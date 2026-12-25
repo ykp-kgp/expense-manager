@@ -26,17 +26,8 @@ PIN before it leaves the device, and is stored in a hidden `appDataFolder` of
 your own Drive.
 
 > **Note on data at rest:** the PIN gates the app UI; it does not (yet) encrypt
-> the on-device database itself. On a rooted/jailbroken or physically-extracted
-> device the local data is readable. Encrypting the database with SQLCipher is
-> tracked on the [roadmap](docs/MONETIZATION.md#future-roadmap) and in
-> [SECURITY.md](SECURITY.md). Choose a 6-digit PIN for stronger backups.
-
-## Security & documentation
-
-- [SECURITY.md](SECURITY.md) — threat model, audit findings & fixes, hardening backlog
-- [docs/PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md) — pre-launch checklist for 10k+ users
-- [docs/SCALING.md](docs/SCALING.md) — how a local-first app scales (and an optional sync backend)
-- [docs/MONETIZATION.md](docs/MONETIZATION.md) — revenue models and the feature roadmap
+> the on-device database itself. On a rooted or physically-extracted device the
+> local data is readable. Choose a 6-digit PIN for stronger backups.
 
 ## Stack
 
@@ -67,6 +58,8 @@ app/                       # expo-router routes
   settings/categories.tsx
   settings/backup.tsx
   settings/about.tsx
+modules/drive-auth/        # native Google Drive authorization (Android)
+modules/pbkdf2/            # native key derivation for PINs and backups (Android)
 src/
   db/                      # schema, migrations, seeds
   lib/                     # auth, crypto, queries, recurring, drive, export, notifications
@@ -96,7 +89,7 @@ npx eas build --profile development --platform android
 2. Log in: `eas login`.
 3. Configure your project: `eas init`.
 4. Set the app's package name and signing in `app.json` (already set to
-   `com.yogesh.expensemanager` — change it before publishing).
+   `com.ykptech.expensemanager`; it cannot change once published).
 5. Build the AAB:
    ```bash
    eas build --profile production --platform android
@@ -106,24 +99,22 @@ npx eas build --profile development --platform android
    eas submit --platform android
    ```
 
-### Google Drive backup (optional, configurable)
+### Google Drive backup
 
-The Drive backup feature is disabled until you configure an OAuth client:
+Sign-in uses Google's native `AuthorizationClient` through the local module in
+`modules/drive-auth`. Google recognises the app by its package name and signing
+certificate, so there is no client ID in the code. In Google Cloud Console:
 
-1. Create an Android OAuth client ID in Google Cloud Console.
-2. Use the Android package name `com.yogesh.expensemanager` and your release
-   keystore SHA-1.
-3. Add the client ID to `app.json` under `expo.extra.googleAndroidClientId`:
-   ```json
-   "extra": {
-     "googleAndroidClientId": "YOUR_CLIENT_ID.apps.googleusercontent.com"
-   }
-   ```
-4. Rebuild.
+1. Enable the Google Drive API and add the `drive.appdata` scope.
+2. Create an **Android** OAuth client for `com.ykptech.expensemanager` for each
+   signing key's SHA-1: your debug key, your EAS upload key, and the app signing
+   key shown in Play Console.
+3. Under Branding, add the homepage and privacy policy URLs (source in `docs/`).
+4. Under Audience, publish the app. In testing mode only listed users can connect,
+   and their access expires after 7 days.
 
-If you ship the app without configuring a client ID, the Backup screen will
-show a clear error when the user taps Connect. All other features work
-without it.
+Drive backup does not work in Expo Go. Use `npm run android` or an installed build.
+Backups do not include receipt photos.
 
 ## Play Store Data Safety answers
 
@@ -138,7 +129,7 @@ without it.
 - **Encryption at rest:** The **Drive backup file** is encrypted client-side
   (AES-256 + HMAC-SHA256, key derived from the user's PIN). The **on-device
   database is not yet encrypted at rest** — do not claim otherwise on the Data
-  Safety form until SQLCipher lands (see [SECURITY.md](SECURITY.md)).
+  Safety form.
 - **Data deletion:** Disconnect Drive in Settings; delete the file from
   Drive's manage-app-data screen.
 

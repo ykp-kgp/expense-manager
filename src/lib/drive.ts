@@ -1,6 +1,4 @@
-import * as AuthSession from 'expo-auth-session';
 import * as SecureStore from 'expo-secure-store';
-import Constants from 'expo-constants';
 import {
   listCategories,
   listPaymentMethods,
@@ -12,38 +10,21 @@ import { encryptString, decryptString } from './crypto';
 import { verifyPin, getPinSalt } from './auth';
 import { BACKUP_VERSION, parseExpenses, parseV2, type ParsedExpense, type ParsedV2 } from './backup-format';
 import { getRawDb } from '@/db';
+import DriveAuth from '../../modules/drive-auth';
 
-const DRIVE_TOKEN_KEY = 'em.drive.refresh_token';
+const DRIVE_CONNECTED_KEY = 'em.drive.connected';
+// Written by versions that signed in through the browser. Still counts as connected.
+const LEGACY_TOKEN_KEY = 'em.drive.refresh_token';
 const DRIVE_LAST_BACKUP_KEY = 'em.drive.last_backup_at';
-const SCOPES = ['https://www.googleapis.com/auth/drive.appdata'];
+const SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
+const REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
 const BACKUP_FILENAME = 'expense-manager.backup.json';
 
-const discovery = {
-  authorizationEndpoint: 'https://accounts.google.com/o/oauth2/v2/auth',
-  tokenEndpoint: 'https://oauth2.googleapis.com/token',
-  revocationEndpoint: 'https://oauth2.googleapis.com/revoke',
-};
-
-function getClientId(): string | null {
-  const extra = (Constants.expoConfig?.extra ?? {}) as Record<string, unknown>;
-  const id = extra.googleAndroidClientId;
-  return typeof id === 'string' && id.length > 0 ? id : null;
-}
-
-/**
- * Google "Android" OAuth clients authenticate the browser-based auth-code flow
- * via the *reversed client ID* as a custom URL scheme — not the app's own
- * scheme. e.g. `123-abc.apps.googleusercontent.com` ->
- * `com.googleusercontent.apps.123-abc:/oauth2redirect`. This scheme must also be
- * registered in app.json (`expo.scheme`) so the OS routes the redirect back.
- */
-function getRedirectUri(clientId: string): string {
-  const prefix = clientId.replace(/\.apps\.googleusercontent\.com$/, '');
-  return `com.googleusercontent.apps.${prefix}:/oauth2redirect`;
-}
-
 export async function isDriveConnected(): Promise<boolean> {
-  return !!(await SecureStore.getItemAsync(DRIVE_TOKEN_KEY));
+  return !!(
+    (await SecureStore.getItemAsync(DRIVE_CONNECTED_KEY)) ??
+    (await SecureStore.getItemAsync(LEGACY_TOKEN_KEY))
+  );
 }
 
 export async function getLastBackupAt(): Promise<string | null> {
@@ -51,78 +32,57 @@ export async function getLastBackupAt(): Promise<string | null> {
 }
 
 export async function disconnectDrive() {
-  const token = await SecureStore.getItemAsync(DRIVE_TOKEN_KEY);
-  if (token) {
-    try {
+  try {
+    const token =
+      (await DriveAuth?.authorize(SCOPE, false)) ?? (await SecureStore.getItemAsync(LEGACY_TOKEN_KEY));
+    if (token) {
       // Send the token in the request body, not the URL, so it is not captured
       // in proxy/server logs or browser history.
-      await fetch(discovery.revocationEndpoint, {
+      await fetch(REVOKE_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({ token }).toString(),
       });
-    } catch {
-      // ignore
+      await DriveAuth?.clearToken(token);
     }
+  } catch {
+    // Offline or already revoked: still disconnect on this device.
   }
-  await SecureStore.deleteItemAsync(DRIVE_TOKEN_KEY);
+  await SecureStore.deleteItemAsync(DRIVE_CONNECTED_KEY);
+  await SecureStore.deleteItemAsync(LEGACY_TOKEN_KEY);
   await SecureStore.deleteItemAsync(DRIVE_LAST_BACKUP_KEY);
 }
 
-async function obtainAccessToken(): Promise<string> {
-  const refreshToken = await SecureStore.getItemAsync(DRIVE_TOKEN_KEY);
-  const clientId = getClientId();
-  if (!clientId) throw new Error('Google client ID not configured.');
-  if (!refreshToken) throw new Error('Drive not connected.');
-
-  const body = new URLSearchParams({
-    client_id: clientId,
-    refresh_token: refreshToken,
-    grant_type: 'refresh_token',
-  });
-  const res = await fetch(discovery.tokenEndpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: body.toString(),
-  });
-  if (!res.ok) throw new Error(`Drive token refresh failed: ${res.status}`);
-  const json = (await res.json()) as { access_token: string };
-  return json.access_token;
+/** Asks for consent only if Google needs it. Null means the user cancelled. */
+async function authorize(): Promise<string | null> {
+  if (!DriveAuth) throw new Error('Google Drive backup needs the installed Android app.');
+  return DriveAuth.authorize(SCOPE, true);
 }
 
 export async function connectDrive(): Promise<boolean> {
-  const clientId = getClientId();
-  if (!clientId) {
-    throw new Error(
-      'Google OAuth client ID is not configured. Add `extra.googleAndroidClientId` in app.json.'
-    );
-  }
-  const redirectUri = getRedirectUri(clientId);
-  const request = new AuthSession.AuthRequest({
-    clientId,
-    scopes: SCOPES,
-    redirectUri,
-    responseType: AuthSession.ResponseType.Code,
-    usePKCE: true,
-    extraParams: { access_type: 'offline', prompt: 'consent' },
-  });
-  const result = await request.promptAsync(discovery);
-  if (result.type !== 'success' || !result.params.code) return false;
-
-  const token = await AuthSession.exchangeCodeAsync(
-    {
-      clientId,
-      code: result.params.code,
-      redirectUri,
-      extraParams: { code_verifier: request.codeVerifier ?? '' },
-    },
-    discovery
-  );
-  if (!token.refreshToken) {
-    throw new Error('Google did not return a refresh token. Try reconnecting.');
-  }
-  await SecureStore.setItemAsync(DRIVE_TOKEN_KEY, token.refreshToken);
+  if (!(await authorize())) return false;
+  await SecureStore.setItemAsync(DRIVE_CONNECTED_KEY, '1');
+  await SecureStore.deleteItemAsync(LEGACY_TOKEN_KEY);
   return true;
+}
+
+async function obtainAccessToken(): Promise<string> {
+  if (!(await isDriveConnected())) throw new Error('Drive not connected.');
+  const token = await authorize();
+  if (!token) throw new Error('Google Drive access was not granted.');
+  return token;
+}
+
+async function driveFetch(accessToken: string, url: string, init: RequestInit = {}): Promise<Response> {
+  const res = await fetch(url, {
+    ...init,
+    headers: { ...init.headers, Authorization: `Bearer ${accessToken}` },
+  });
+  if (res.status === 401) {
+    await DriveAuth?.clearToken(accessToken);
+    throw new Error('Google Drive access expired. Please try again.');
+  }
+  return res;
 }
 
 async function findBackupFileId(accessToken: string): Promise<string | null> {
@@ -130,9 +90,7 @@ async function findBackupFileId(accessToken: string): Promise<string | null> {
     'https://www.googleapis.com/drive/v3/files' +
     `?spaces=appDataFolder&q=${encodeURIComponent(`name='${BACKUP_FILENAME}'`)}` +
     '&fields=files(id,name,modifiedTime)';
-  const res = await fetch(url, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
+  const res = await driveFetch(accessToken, url);
   if (!res.ok) throw new Error(`Drive list failed: ${res.status}`);
   const json = (await res.json()) as { files: Array<{ id: string }> };
   return json.files[0]?.id ?? null;
@@ -166,7 +124,7 @@ export async function backupNow(pin: string): Promise<void> {
   const accessToken = await obtainAccessToken();
 
   const plain = await buildBackupPayload();
-  const encrypted = encryptString(plain, pin, salt);
+  const encrypted = await encryptString(plain, pin, salt);
 
   const existingId = await findBackupFileId(accessToken);
   const metadata = { name: BACKUP_FILENAME, parents: existingId ? undefined : ['appDataFolder'] };
@@ -181,12 +139,9 @@ export async function backupNow(pin: string): Promise<void> {
   const url = existingId
     ? `https://www.googleapis.com/upload/drive/v3/files/${existingId}?uploadType=multipart`
     : 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart';
-  const res = await fetch(url, {
+  const res = await driveFetch(accessToken, url, {
     method: existingId ? 'PATCH' : 'POST',
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      'Content-Type': `multipart/related; boundary=${boundary}`,
-    },
+    headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
     body,
   });
   if (!res.ok) {
@@ -205,16 +160,16 @@ export async function restoreFromDrive(pin: string): Promise<BackupPreview> {
   const accessToken = await obtainAccessToken();
   const fileId = await findBackupFileId(accessToken);
   if (!fileId) throw new Error('No backup found in your Drive.');
-  const res = await fetch(
-    `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`,
-    { headers: { Authorization: `Bearer ${accessToken}` } }
+  const res = await driveFetch(
+    accessToken,
+    `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`
   );
   if (!res.ok) throw new Error(`Drive download failed: ${res.status}`);
   const encrypted = await res.text();
 
   // decryptString throws DecryptionError on a wrong PIN or a tampered file,
   // so we never reach the destructive DB write with unauthenticated data.
-  const plain = decryptString(encrypted, pin);
+  const plain = await decryptString(encrypted, pin);
 
   let data: Record<string, unknown>;
   try {
@@ -241,7 +196,7 @@ export async function restoreFromDrive(pin: string): Promise<BackupPreview> {
   const sqlite = getRawDb();
   await sqlite.withTransactionAsync(async () => {
     await sqlite.runAsync('DELETE FROM expenses');
-    for (const e of expenses) insertExpense(sqlite, e);
+    for (const e of expenses) await insertExpense(sqlite, e);
   });
   return { exportedAt, expenseCount: expenses.length };
 }

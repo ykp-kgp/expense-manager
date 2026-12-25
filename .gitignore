@@ -7,8 +7,9 @@ web-build/
 .env
 .env.*
 !.env.example
-ios/
-android/
+/ios/
+/android/
+modules/*/android/build/
 .DS_Store
 
 # Agent skills (vendored tooling, not app source)

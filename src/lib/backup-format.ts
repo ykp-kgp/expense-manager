@@ -44,6 +44,7 @@ function reqStr(v: unknown, label: string): string {
 }
 
 function optInt<T>(v: unknown, fallback: T): number | T {
+  if (v == null) return fallback; // Number(null) is 0, which would pass as an id
   const n = Number(v);
   return Number.isInteger(n) ? n : fallback;
 }

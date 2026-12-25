@@ -1,12 +1,14 @@
 // One in-memory stand-in for every native module the data layer touches.
 // `state` lets tests inspect and steer it.
-import { randomBytes } from 'node:crypto';
+import { pbkdf2Sync, randomBytes } from 'node:crypto';
 
 export const state = {
+  expoGo: false, // set before importing app code to leave out the local native modules
   secureStore: new Map(),
   files: new Map(),
   shared: [],
   notifications: [],
+  drive: { grant: 'access', calls: [], cleared: [] },
   biometric: { hardware: true, enrolled: true, success: true },
 };
 
@@ -16,7 +18,8 @@ export const setItemAsync = async (key, value) => void state.secureStore.set(key
 export const deleteItemAsync = async (key) => void state.secureStore.delete(key);
 
 // expo-crypto
-export const getRandomBytesAsync = async (n) => new Uint8Array(randomBytes(n));
+export const getRandomBytes = (n) => new Uint8Array(randomBytes(n));
+export const getRandomBytesAsync = async (n) => getRandomBytes(n);
 
 // expo-local-authentication
 export const hasHardwareAsync = async () => state.biometric.hardware;
@@ -50,10 +53,21 @@ export const scheduleNotificationAsync = async (request) => {
   return 'id';
 };
 
-// expo-auth-session (sign-in itself is not covered by these tests)
-export class AuthRequest {}
-export const ResponseType = { Code: 'code' };
-export const exchangeCodeAsync = async () => ({});
+// expo (local native modules). `grant` is the token, or null when the user cancels.
+const nativeModules = {
+  DriveAuth: {
+    authorize: async (scope, interactive) => {
+      state.drive.calls.push([scope, interactive]);
+      return state.drive.grant;
+    },
+    clearToken: async (token) => void state.drive.cleared.push(token),
+  },
+  Pbkdf2: {
+    derive: async (password, salt, iterations, bytes) =>
+      pbkdf2Sync(password, Buffer.from(salt, 'hex'), iterations, bytes, 'sha256').toString('hex'),
+  },
+};
+export const requireOptionalNativeModule = (name) => (state.expoGo ? null : nativeModules[name]);
 
 // react-native
 export const Platform = { OS: 'android' };

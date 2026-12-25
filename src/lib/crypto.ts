@@ -1,5 +1,6 @@
 import * as Crypto from 'expo-crypto';
 import CryptoJS from 'crypto-js';
+import Pbkdf2 from '../../modules/pbkdf2';
 
 /** PIN unlock hash — tuned for mobile (4–6 digit PIN + salt). */
 const PIN_HASH_ITERATIONS = 15_000;
@@ -23,7 +24,14 @@ function bytesToHex(bytes: Uint8Array): string {
     .join('');
 }
 
-function pbkdf2(secret: string, salt: string, bytes: number, iterations: number): CryptoJS.lib.WordArray {
+/** Native when built in. The JS version gives the same key but takes up to minutes on a phone. */
+async function pbkdf2(
+  secret: string,
+  salt: string,
+  bytes: number,
+  iterations: number
+): Promise<CryptoJS.lib.WordArray> {
+  if (Pbkdf2) return CryptoJS.enc.Hex.parse(await Pbkdf2.derive(secret, salt, iterations, bytes));
   return CryptoJS.PBKDF2(secret, CryptoJS.enc.Hex.parse(salt), {
     keySize: bytes / 4,
     iterations,
@@ -31,16 +39,16 @@ function pbkdf2(secret: string, salt: string, bytes: number, iterations: number)
   });
 }
 
-export function hashPin(pin: string, salt: string): string {
-  return pbkdf2(pin, salt, KEY_BYTES, PIN_HASH_ITERATIONS).toString(CryptoJS.enc.Hex);
+export async function hashPin(pin: string, salt: string): Promise<string> {
+  return (await pbkdf2(pin, salt, KEY_BYTES, PIN_HASH_ITERATIONS)).toString(CryptoJS.enc.Hex);
 }
 
 /**
  * Derives 64 bytes of key material and splits it into an independent
  * encryption key and MAC key (encrypt-then-MAC construction).
  */
-function deriveKeys(secret: string, salt: string, iterations: number) {
-  const { words } = pbkdf2(secret, salt, MASTER_BYTES, iterations);
+async function deriveKeys(secret: string, salt: string, iterations: number) {
+  const { words } = await pbkdf2(secret, salt, MASTER_BYTES, iterations);
   // 16 words total → first 8 words (32B) = enc key, last 8 words (32B) = MAC key.
   return {
     encKey: CryptoJS.lib.WordArray.create(words.slice(0, 8), KEY_BYTES),
@@ -49,7 +57,7 @@ function deriveKeys(secret: string, salt: string, iterations: number) {
 }
 
 /** Legacy single-key derivation, kept only to decrypt v1 backups. */
-function deriveKey(pin: string, salt: string): CryptoJS.lib.WordArray {
+function deriveKey(pin: string, salt: string): Promise<CryptoJS.lib.WordArray> {
   return pbkdf2(pin, salt, KEY_BYTES, LEGACY_KEY_ITERATIONS);
 }
 
@@ -68,12 +76,12 @@ type EncryptedPayloadV2 = {
  * Uses AES-256-CBC and authenticates the ciphertext with HMAC-SHA256
  * (encrypt-then-MAC), so tampering and wrong keys are detected on decrypt.
  */
-export function encryptString(plain: string, secret: string, salt: string): string {
+export async function encryptString(plain: string, secret: string, salt: string): Promise<string> {
   const iter = BACKUP_KEY_ITERATIONS;
-  const { encKey, macKey } = deriveKeys(secret, salt, iter);
-  const ivWords = CryptoJS.lib.WordArray.random(16);
-  const iv = ivWords.toString(CryptoJS.enc.Hex);
-  const ct = CryptoJS.AES.encrypt(plain, encKey, { iv: ivWords }).toString();
+  const { encKey, macKey } = await deriveKeys(secret, salt, iter);
+  // Not CryptoJS's own random(): it needs a browser or Node crypto, which Hermes lacks.
+  const iv = bytesToHex(Crypto.getRandomBytes(16));
+  const ct = CryptoJS.AES.encrypt(plain, encKey, { iv: CryptoJS.enc.Hex.parse(iv) }).toString();
   const mac = computeMac(macKey, iter, salt, iv, ct);
   const payload: EncryptedPayloadV2 = { v: 2, kdf: 'PBKDF2-SHA256', iter, salt, iv, ct, mac };
   return JSON.stringify(payload);
@@ -87,7 +95,7 @@ export class DecryptionError extends Error {
   }
 }
 
-export function decryptString(payload: string, secret: string): string {
+export async function decryptString(payload: string, secret: string): Promise<string> {
   let obj: Partial<EncryptedPayloadV2> & { v?: number };
   try {
     obj = JSON.parse(payload);
@@ -102,7 +110,7 @@ export function decryptString(payload: string, secret: string): string {
   if (obj.v === 2) {
     if (typeof obj.mac !== 'string') throw new DecryptionError('Backup is missing its integrity tag.');
     const iter = typeof obj.iter === 'number' ? obj.iter : BACKUP_KEY_ITERATIONS;
-    const { encKey, macKey } = deriveKeys(secret, obj.salt, iter);
+    const { encKey, macKey } = await deriveKeys(secret, obj.salt, iter);
     // Verify integrity/authenticity BEFORE attempting to decrypt.
     if (!timingSafeEqual(computeMac(macKey, iter, obj.salt, obj.iv, obj.ct), obj.mac)) {
       throw new DecryptionError();
@@ -110,7 +118,7 @@ export function decryptString(payload: string, secret: string): string {
     key = encKey;
   } else {
     // Legacy v1: unauthenticated AES-CBC. Best-effort decrypt with sanity check.
-    key = deriveKey(secret, obj.salt);
+    key = await deriveKey(secret, obj.salt);
   }
   return toUtf8OrThrow(CryptoJS.AES.decrypt(obj.ct, key, { iv: CryptoJS.enc.Hex.parse(obj.iv) }));
 }

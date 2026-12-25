@@ -3,7 +3,7 @@ import { before, beforeEach, mock, test } from 'node:test';
 import { getRawDb, initDb } from '@/db';
 import * as auth from '@/lib/auth';
 import { decryptString } from '@/lib/crypto';
-import { backupNow, getLastBackupAt, restoreFromDrive } from '@/lib/drive';
+import { backupNow, connectDrive, disconnectDrive, getLastBackupAt, isDriveConnected, restoreFromDrive } from '@/lib/drive';
 import { createExpense, createRecurringRule, upsertBudget } from '@/lib/queries';
 import { encryptV2 } from './encrypt.mjs';
 import { state } from './stubs/native.mjs';
@@ -13,7 +13,7 @@ const NOW = '2026-03-15T06:30:00.000Z';
 const MS = Date.parse('2026-03-01T00:00:00.000Z');
 const TABLES = ['categories', 'payment_methods', 'expenses', 'budgets', 'recurring_rules'];
 
-const drive = { file: null, requests: [] };
+const drive = { file: null, requests: [], status: null };
 const all = (table) => getRawDb().getAllAsync(`SELECT * FROM ${table} ORDER BY id`);
 const snapshot = async () => Object.fromEntries(await Promise.all(TABLES.map(async (t) => [t, await all(t)])));
 
@@ -44,7 +44,7 @@ before(async () => {
   globalThis.fetch = async (url, init = {}) => {
     drive.requests.push({ url: String(url), ...init });
     const reply = (body) => ({ ok: true, status: 200, json: async () => body, text: async () => String(body) });
-    if (String(url).includes('/token')) return reply({ access_token: 'access' });
+    if (drive.status) return { ok: false, status: drive.status, text: async () => '' };
     if (String(url).includes('alt=media')) return reply(drive.file);
     if (String(url).includes('spaces=appDataFolder')) return reply({ files: drive.file ? [{ id: 'file1' }] : [] });
     return reply('');
@@ -96,8 +96,7 @@ test('optional and loosely typed fields fall back as before', async () => {
   assert.deepEqual([db.categories[0].sort_order, db.payment_methods[0].sort_order], [0, 0]);
   assert.deepEqual(db.expenses.map(({ id: _id, ...e }) => e), [
     { amount: 7, category_id: 3, payment_method_id: 9, date: '20260302', note: null, attachment_path: null, recurring_id: null, created_at: now, updated_at: now },
-    // A null recurringId is read as 0 (harmless: nothing joins on it).
-    { amount: 8, category_id: 3, payment_method_id: 9, date: '', note: null, attachment_path: null, recurring_id: 0, created_at: MS, updated_at: MS },
+    { amount: 8, category_id: 3, payment_method_id: 9, date: '', note: null, attachment_path: null, recurring_id: null, created_at: MS, updated_at: MS },
   ]);
   assert.ok(db.expenses.every((e) => Number.isInteger(e.id)));
   assert.ok(Number.isInteger(db.budgets[0].id));
@@ -131,14 +130,21 @@ test('malformed backups are rejected without touching data', async () => {
   assert.deepEqual(await snapshot(), untouched);
 });
 
-// KNOWN BUG (B1), recorded rather than endorsed: an Overall budget's null
-// category becomes 0, which breaks the foreign key. Data must survive the failure.
-test('restoring an Overall budget currently fails and rolls back', async () => {
+test('restoring keeps an Overall budget', async () => {
+  await restore(v2({ budgets: [{ id: 7, categoryId: null, month: '2026-03', amount: 500 }] }));
+  assert.deepEqual((await snapshot()).budgets, [{ id: 7, category_id: null, month: '2026-03', amount: 500 }]);
+});
+
+test('a backup with an Overall budget survives a full round trip', async () => {
   await restore(v2());
-  const untouched = await snapshot();
-  const overall = { id: 7, categoryId: null, month: '2026-03', amount: 500 };
-  await assert.rejects(restore(v2({ budgets: [overall] })), /FOREIGN KEY constraint failed/);
-  assert.deepEqual(await snapshot(), untouched);
+  await upsertBudget({ categoryId: null, month: '2026-04', amount: 900 });
+  const original = await snapshot();
+  await backupNow(PIN);
+  const [, , encrypted] = drive.requests.at(-1).body.split(/-------expense-manager-\d+/);
+  await restore(v2({ expenses: [], budgets: [], recurringRules: [] }));
+  drive.file = encrypted.slice(encrypted.indexOf('{'), encrypted.lastIndexOf('}') + 1);
+  await restoreFromDrive(PIN);
+  assert.deepEqual(await snapshot(), original);
 });
 
 test('legacy v1 restore replaces expenses only', async () => {
@@ -174,7 +180,7 @@ test('backup uploads the full dataset in the same envelope', async () => {
     const encrypted = parts[2].replace('\r\nContent-Type: application/json\r\n\r\n', '').trimEnd();
     assert.equal(JSON.parse(encrypted).salt, state.secureStore.get('em.pin_salt'));
 
-    const payload = JSON.parse(decryptString(encrypted, PIN));
+    const payload = JSON.parse(await decryptString(encrypted, PIN));
     assert.deepEqual(Object.keys(payload), ['version', 'exportedAt', 'categories', 'paymentMethods', 'expenses', 'budgets', 'recurringRules']);
     assert.deepEqual([payload.version, payload.exportedAt], [2, NOW]);
     assert.deepEqual(payload.expenses[0], { ...v2().expenses[0], createdAt: new Date(MS).toISOString(), updatedAt: new Date(MS + 1).toISOString() });
@@ -183,6 +189,30 @@ test('backup uploads the full dataset in the same envelope', async () => {
   }
   assert.equal(await getLastBackupAt(), NOW);
   await assert.rejects(backupNow('0000'), { message: 'Incorrect PIN.' });
+});
+
+test('Drive connect, cancel, expiry and disconnect', async () => {
+  const LEGACY = 'em.drive.refresh_token';
+  assert.equal(await isDriveConnected(), true, 'a browser sign-in from an older version still counts');
+
+  assert.equal(await connectDrive(), true);
+  assert.deepEqual(state.drive.calls.at(-1), ['https://www.googleapis.com/auth/drive.appdata', true]);
+  assert.deepEqual([await isDriveConnected(), state.secureStore.has(LEGACY)], [true, false]);
+
+  drive.status = 401;
+  await assert.rejects(restoreFromDrive(PIN), { message: 'Google Drive access expired. Please try again.' });
+  assert.deepEqual(state.drive.cleared, ['access']);
+  drive.status = null;
+
+  await disconnectDrive();
+  assert.deepEqual(state.drive.calls.at(-1)[1], false, 'disconnecting never opens a consent screen');
+  assert.deepEqual([drive.requests.at(-1).url, drive.requests.at(-1).body], ['https://oauth2.googleapis.com/revoke', 'token=access']);
+  assert.deepEqual([await isDriveConnected(), await getLastBackupAt()], [false, null]);
+  await assert.rejects(restoreFromDrive(PIN), { message: 'Drive not connected.' });
+
+  state.drive.grant = null;
+  assert.equal(await connectDrive(), false);
+  assert.equal(await isDriveConnected(), false);
 });
 
 test('PIN lockout and biometric availability', async () => {

@@ -185,6 +185,9 @@ export default function BackupScreen() {
           <AppText variant="subhead" tone="secondary">
             To restore on a new device, install the app, set the same PIN, then connect Drive and tap Restore.
           </AppText>
+          <AppText variant="subhead" tone="secondary">
+            Receipt photos are not included. They stay only on this device.
+          </AppText>
           <AppText variant="footnote" tone="secondary">
             Tip: a 6-digit PIN makes your encrypted backup much harder to crack than a 4-digit one. If you forget
             your PIN the backup cannot be recovered — that is what keeps it private.

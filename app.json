@@ -2,31 +2,23 @@
   "expo": {
     "name": "Expense Manager",
     "slug": "expense-manager",
-    "scheme": [
-      "expensemanager",
-      "com.googleusercontent.apps.94991884837-n9011q18pnkbevab928idkvr55mdanab"
-    ],
+    "scheme": "expensemanager",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
-    "splash": {
-      "image": "./assets/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
-    },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.yogesh.expensemanager"
+      "bundleIdentifier": "com.ykptech.expensemanager"
     },
     "android": {
-      "package": "com.yogesh.expensemanager",
+      "package": "com.ykptech.expensemanager",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundImage": "./assets/adaptive-bg.png",
         "monochromeImage": "./assets/adaptive-monochrome.png",
-        "backgroundColor": "#31146E"
+        "backgroundColor": "#1450D8"
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
@@ -34,8 +26,13 @@
         "android.permission.USE_BIOMETRIC",
         "android.permission.USE_FINGERPRINT",
         "android.permission.VIBRATE",
-        "android.permission.POST_NOTIFICATIONS",
-        "android.permission.READ_MEDIA_IMAGES"
+        "android.permission.POST_NOTIFICATIONS"
+      ],
+      "blockedPermissions": [
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW"
       ],
       "versionCode": 2
     },
@@ -50,7 +47,9 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow Expense Manager to access your photos to attach receipts to expenses."
+          "photosPermission": "Allow Expense Manager to access your photos to attach receipts to expenses.",
+          "cameraPermission": false,
+          "microphonePermission": false
         }
       ],
       [
@@ -72,7 +71,15 @@
       "expo-font",
       "@react-native-community/datetimepicker",
       "expo-sharing",
-      "expo-splash-screen",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#ffffff"
+        }
+      ],
       "expo-status-bar"
     ],
     "experiments": {
@@ -82,8 +89,7 @@
       "router": {},
       "eas": {
         "projectId": "5217134c-454f-4b9f-ae56-232362209cfc"
-      },
-      "googleAndroidClientId": "94991884837-n9011q18pnkbevab928idkvr55mdanab.apps.googleusercontent.com"
+      }
     }
   }
 }

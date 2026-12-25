@@ -79,11 +79,6 @@ export default function AddExpenseScreen() {
   }, [loaded, editingId, categories, paymentMethods, categoryId, paymentMethodId]);
 
   const pickImage = async () => {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert('Permission required', 'Allow photo access to attach receipts.');
-      return;
-    }
     const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7 });
     if (res.canceled || !res.assets?.length) return;
     try {

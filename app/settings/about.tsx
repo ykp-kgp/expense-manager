@@ -34,10 +34,11 @@ export default function About() {
         <P label="Optional Google Drive backup: ">
           If you enable it, the app stores an end-to-end encrypted backup file in a hidden “app data” folder of your
           own Google Drive (scope: drive.appdata). The encryption key is derived from your PIN; we never see it. You
-          can disconnect at any time, which revokes the OAuth token and deletes the local copy.
+          can disconnect at any time, which removes the app’s access but leaves the backup file in your Drive. Receipt
+          photos are not included in backups.
         </P>
         <P label="Permissions: ">
-          Photos — only when you attach a receipt. Notifications — for daily reminders and recurring logs.
+          Notifications — for daily reminders and recurring logs.
           Biometrics — for app unlock.
         </P>
         <P label="Children: ">
@@ -53,7 +54,7 @@ export default function About() {
       </Block>
 
       <Pressable
-        onPress={() => Linking.openURL('mailto:support@example.com')}
+        onPress={() => Linking.openURL('mailto:ykp.support@gmail.com')}
         style={({ pressed }) => [styles.contact, pressed && { opacity: 0.6 }]}
       >
         <MaterialCommunityIcons name="email-outline" size={18} color={p.tint} />
