@@ -3,25 +3,29 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { View, ActivityIndicator, AppState } from 'react-native';
+import { ActivityIndicator, AppState, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { AppThemeProvider, useAppTheme } from '@/theme';
+import { AppThemeProvider, useIsDark, usePalette } from '@/theme';
+import { typography } from '@/theme/tokens';
 import { DbProvider, useDb } from '@/lib/db-context';
 import { SettingsProvider } from '@/lib/settings-context';
 import { AuthProvider, useAuth } from '@/lib/auth-context';
 import { materializeRecurring } from '@/lib/recurring';
 import { ensureAndroidChannel } from '@/lib/notifications';
+import { DialogHost } from '@/components/DialogHost';
 import { PrivacyOverlay } from '@/components/PrivacyOverlay';
+import { ErrorState } from '@/components/ui';
 
 export default function RootLayout() {
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
+    <GestureHandlerRootView style={styles.flex}>
       <SafeAreaProvider>
         <DbProvider>
           <SettingsProvider>
             <AuthProvider>
               <AppThemeProvider>
                 <RootGate />
+                <DialogHost />
                 <PrivacyOverlay />
               </AppThemeProvider>
             </AuthProvider>
@@ -33,8 +37,9 @@ export default function RootLayout() {
 }
 
 function RootGate() {
-  const theme = useAppTheme();
-  const { ready: dbReady, bump } = useDb();
+  const p = usePalette();
+  const isDark = useIsDark();
+  const { ready: dbReady, error: dbError, retry: retryDb, bump } = useDb();
   const { isReady, pinSet, unlocked } = useAuth();
   const router = useRouter();
   const segments = useSegments();
@@ -70,27 +75,36 @@ function RootGate() {
 
   if (!dbReady || !isReady) {
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-        <ActivityIndicator />
+      <View style={[styles.flex, styles.center, { backgroundColor: p.background }]}>
+        {dbError ? (
+          <ErrorState
+            title="Could not open your expenses"
+            text="The database on this device did not open."
+            onRetry={retryDb}
+          />
+        ) : (
+          <ActivityIndicator size="large" color={p.accentText} accessibilityLabel="Loading" />
+        )}
       </View>
     );
   }
 
   return (
     <>
-      <StatusBar style="auto" />
+      <StatusBar style={isDark ? 'light' : 'dark'} />
       <Stack
         screenOptions={{
           headerShown: false,
-          headerStyle: { backgroundColor: theme.ios.palette.background },
+          headerStyle: { backgroundColor: p.background },
           headerShadowVisible: false,
-          headerTintColor: theme.ios.palette.tint,
+          headerTintColor: p.text,
           headerTitleStyle: {
-            color: theme.ios.palette.label,
-            fontSize: 17,
-            fontWeight: '600',
+            color: p.text,
+            fontSize: typography.heading.fontSize,
+            fontWeight: typography.heading.fontWeight,
           },
-          contentStyle: { backgroundColor: theme.ios.palette.background },
+          contentStyle: { backgroundColor: p.background },
+          animation: 'fade_from_bottom',
         }}
       >
         <Stack.Screen name="(tabs)" />
@@ -127,3 +141,8 @@ function RootGate() {
     </>
   );
 }
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  center: { alignItems: 'center', justifyContent: 'center' },
+});

@@ -1,22 +1,33 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { TextInput, Button } from 'react-native-paper';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { IconChips } from '@/components/ChipRow';
 import { DateField } from '@/components/DateField';
-import { IconChips } from '@/components/IconChips';
 import { useDb } from '@/lib/db-context';
+import { useSettings } from '@/lib/settings-context';
 import type { Frequency } from '@/db/schema';
 import { createRecurringRule, updateRecurringRule, listRecurringRules } from '@/lib/queries';
 import { materializeRecurring, nextRunFromStart } from '@/lib/recurring';
-import { todayISO } from '@/lib/format';
-import { Eyebrow, Screen, Segmented } from '@/components/ui';
-import { radius, spacing } from '@/theme/tokens';
+import { showAlert } from '@/lib/dialog';
+import { CURRENCY_SYMBOLS, todayISO } from '@/lib/format';
+import {
+  Button,
+  Card,
+  ErrorState,
+  Label,
+  Screen,
+  Segmented,
+  SkeletonRows,
+  TextField,
+} from '@/components/ui';
+import { spacing } from '@/theme/tokens';
 
 export default function RecurringEdit() {
   const router = useRouter();
   const params = useLocalSearchParams<{ id?: string }>();
   const editingId = params.id ? parseInt(params.id, 10) : null;
   const { categories, paymentMethods, bump } = useDb();
+  const { settings } = useSettings();
 
   const [amount, setAmount] = useState('');
   const [categoryId, setCategoryId] = useState<number | null>(null);
@@ -26,6 +37,9 @@ export default function RecurringEdit() {
   const [startDate, setStartDate] = useState(todayISO());
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  const [amountError, setAmountError] = useState<string | null>(null);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>(editingId ? 'loading' : 'ready');
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (categoryId == null && categories.length) setCategoryId(categories[0].id);
@@ -35,9 +49,10 @@ export default function RecurringEdit() {
   useEffect(() => {
     (async () => {
       if (!editingId) return;
+      setStatus('loading');
       const all = await listRecurringRules();
       const r = all.find((x) => x.id === editingId);
-      if (!r) return;
+      if (!r) return setStatus('ready');
       setAmount(String(r.amount));
       setCategoryId(r.category_id);
       setPaymentMethodId(r.payment_method_id);
@@ -45,11 +60,13 @@ export default function RecurringEdit() {
       setInterval(String(r.interval_count));
       setStartDate(r.start_date);
       setNote(r.note ?? '');
-    })();
-  }, [editingId]);
+      setStatus('ready');
+    })().catch(() => setStatus('error'));
+  }, [editingId, attempt]);
 
   const save = async () => {
     const amt = parseFloat(amount);
+    if (!amt) setAmountError('Enter an amount greater than 0.');
     if (!amt || !categoryId || !paymentMethodId) return;
     setBusy(true);
     try {
@@ -72,77 +89,91 @@ export default function RecurringEdit() {
       await materializeRecurring().catch(() => undefined);
       bump();
       router.back();
+    } catch {
+      showAlert('Could not save recurring expense', 'Please try again.');
     } finally {
       setBusy(false);
     }
   };
 
+  if (status !== 'ready') {
+    return (
+      <Screen>
+        {status === 'error' ? (
+          <Card>
+            <ErrorState title="Could not load this rule" onRetry={() => setAttempt((n) => n + 1)} />
+          </Card>
+        ) : (
+          <SkeletonRows count={5} />
+        )}
+      </Screen>
+    );
+  }
+
   return (
-    <Screen scroll padded={false} contentStyle={{ paddingVertical: spacing.lg, gap: spacing.sm }}>
-      <View style={styles.inset}>
-        <TextInput label="Amount" mode="outlined" keyboardType="numeric" value={amount} onChangeText={setAmount} />
+    <Screen
+      padded={false}
+      contentStyle={styles.content}
+      footer={<Button label={editingId ? 'Update' : 'Save'} onPress={save} loading={busy} />}
+    >
+      <TextField
+        label="Amount"
+        prefix={(CURRENCY_SYMBOLS[settings.currency] ?? settings.currency).trim()}
+        keyboardType="numeric"
+        value={amount}
+        onChangeText={(t) => {
+          setAmount(t);
+          setAmountError(null);
+        }}
+        error={amountError}
+        style={styles.inset}
+      />
+
+      <View style={styles.field}>
+        <Label style={styles.inset}>Category</Label>
+        <IconChips label="Category" items={categories} selectedId={categoryId} onSelect={setCategoryId} />
       </View>
 
-      <Eyebrow style={styles.label}>Category</Eyebrow>
-      <IconChips items={categories} selectedId={categoryId} onSelect={setCategoryId} />
-
-      <Eyebrow style={styles.label}>Payment method</Eyebrow>
-      <IconChips items={paymentMethods} selectedId={paymentMethodId} onSelect={setPaymentMethodId} />
-
-      <Eyebrow style={styles.label}>Frequency</Eyebrow>
-      <View style={styles.inset}>
-        <Segmented
-          options={[
-            { value: 'daily', label: 'Daily' },
-            { value: 'weekly', label: 'Weekly' },
-            { value: 'monthly', label: 'Monthly' },
-            { value: 'yearly', label: 'Yearly' },
-          ]}
-          value={frequency}
-          onChange={(v) => setFrequency(v as Frequency)}
+      <View style={styles.field}>
+        <Label style={styles.inset}>Payment method</Label>
+        <IconChips
+          label="Payment method"
+          items={paymentMethods}
+          selectedId={paymentMethodId}
+          onSelect={setPaymentMethodId}
         />
-        <TextInput
+      </View>
+
+      <View style={[styles.form, styles.inset]}>
+        <View style={styles.field}>
+          <Label>Frequency</Label>
+          <Segmented<Frequency>
+            options={[
+              { value: 'daily', label: 'Daily' },
+              { value: 'weekly', label: 'Weekly' },
+              { value: 'monthly', label: 'Monthly' },
+              { value: 'yearly', label: 'Yearly' },
+            ]}
+            value={frequency}
+            onChange={setFrequency}
+          />
+        </View>
+        <TextField
           label="Repeat every (interval)"
-          mode="outlined"
           keyboardType="numeric"
           value={interval}
           onChangeText={setInterval}
-          style={{ marginTop: spacing.md }}
         />
-
-        <DateField
-          label="Start date"
-          value={startDate}
-          onChange={setStartDate}
-          style={{ marginTop: spacing.md }}
-        />
-
-        <TextInput
-          label="Note (optional)"
-          mode="outlined"
-          value={note}
-          onChangeText={setNote}
-          style={{ marginTop: spacing.md }}
-        />
-
-        <Button
-          mode="contained"
-          onPress={save}
-          loading={busy}
-          disabled={busy}
-          style={styles.save}
-          contentStyle={styles.saveContent}
-        >
-          {editingId ? 'Update' : 'Save'}
-        </Button>
+        <DateField label="Start date" value={startDate} onChange={setStartDate} />
+        <TextField label="Note (optional)" value={note} onChangeText={setNote} />
       </View>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  inset: { paddingHorizontal: spacing.lg },
-  label: { marginTop: spacing.md, marginBottom: spacing.sm, marginLeft: spacing.lg + spacing.xs },
-  save: { marginTop: spacing.xl, borderRadius: radius.md },
-  saveContent: { paddingVertical: spacing.xs },
+  content: { gap: spacing.md, paddingVertical: spacing.sm },
+  inset: { marginHorizontal: spacing.sm },
+  field: { gap: spacing.xs },
+  form: { gap: spacing.md },
 });

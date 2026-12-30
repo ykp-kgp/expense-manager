@@ -1,5 +1,17 @@
-import { View, StyleSheet } from 'react-native';
-import { useAppTheme } from '@/theme';
+import { useEffect } from 'react';
+import { StyleSheet, View } from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
+import { haptic } from '@/lib/haptics';
+import { usePalette } from '@/theme';
+import { radius, size, spacing } from '@/theme/tokens';
+
+const SHAKE_STEP = 48;
 
 export function PinDots({
   length,
@@ -10,29 +22,45 @@ export function PinDots({
   filled: number;
   error?: boolean;
 }) {
-  const { ios } = useAppTheme();
-  const p = ios.palette;
-  const dots = Array.from({ length }, (_, i) => i < filled);
-  const activeColor = error ? p.negative : p.label;
+  const p = usePalette();
+  const reduced = useReducedMotion();
+  const shift = useSharedValue(0);
+  const shake = useAnimatedStyle(() => ({ transform: [{ translateX: shift.value }] }));
+
+  useEffect(() => {
+    if (!error) return;
+    haptic('error');
+    if (reduced) return;
+    const to = (x: number) => withTiming(x, { duration: SHAKE_STEP });
+    shift.value = withSequence(
+      to(-spacing.xs), to(spacing.xs), to(-spacing.micro), to(spacing.micro), to(0)
+    );
+  }, [error, reduced, shift]);
+
+  const activeColor = error ? p.error : p.text;
   return (
-    <View style={styles.row}>
-      {dots.map((on, i) => (
+    <Animated.View
+      accessible
+      accessibilityLabel={`${filled} of ${length} digits entered`}
+      style={[styles.row, shake]}
+    >
+      {Array.from({ length }, (_, i) => (
         <View
           key={i}
           style={[
             styles.dot,
             {
-              borderColor: on ? activeColor : p.separator,
-              backgroundColor: on ? activeColor : 'transparent',
+              borderColor: i < filled ? activeColor : p.textTertiary,
+              backgroundColor: i < filled ? activeColor : 'transparent',
             },
           ]}
         />
       ))}
-    </View>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', justifyContent: 'center', gap: 16, marginVertical: 28 },
-  dot: { width: 13, height: 13, borderRadius: 7, borderWidth: 1.5 },
+  row: { flexDirection: 'row', justifyContent: 'center', gap: spacing.sm, marginVertical: spacing.sm },
+  dot: { width: spacing.sm, height: spacing.sm, borderRadius: radius.pill, borderWidth: size.border },
 });

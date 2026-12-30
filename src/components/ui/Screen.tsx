@@ -1,43 +1,100 @@
-import type { ReactNode } from 'react';
-import { ScrollView, View, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
-import type { RefreshControlProps } from 'react-native';
-import { useAppTheme } from '@/theme';
+import { cloneElement, createContext, useContext, useRef, type ReactElement, type ReactNode } from 'react';
+import {
+  ScrollView,
+  StyleSheet,
+  View,
+  type RefreshControlProps,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useKeyboardOverlap } from '@/lib/keyboard';
+import { usePalette } from '@/theme';
 import { spacing } from '@/theme/tokens';
+import { AmbientGlow } from './AmbientGlow';
 
-/**
- * Base screen on the iOS grouped background. Horizontal inset defaults to the
- * 16pt system margin; pass `scroll` for scrolling content.
- */
+/** Height the floating tab bar covers; 0 on screens without one. */
+export const TabBarSpace = createContext(0);
+
+/** Bottom padding that keeps the last item clear of the tab or system bar. */
+export function useBottomClearance(): number {
+  const insets = useSafeAreaInsets();
+  const tabBar = useContext(TabBarSpace);
+  return (tabBar || insets.bottom) + spacing.md;
+}
+
+/** Scrolling base for every screen. Handles insets, keyboard and tab bar. */
 export function Screen({
   children,
-  scroll = false,
+  padded = true,
+  glow = false,
   contentStyle,
   refreshControl,
-  padded = true,
+  footer,
 }: {
   children: ReactNode;
-  scroll?: boolean;
   padded?: boolean;
+  glow?: boolean;
   contentStyle?: StyleProp<ViewStyle>;
-  refreshControl?: React.ReactElement<RefreshControlProps>;
+  refreshControl?: ReactElement<RefreshControlProps>;
+  /** Pinned under the content and above the keyboard. */
+  footer?: ReactNode;
 }) {
-  const { ios } = useAppTheme();
-  const bg = { backgroundColor: ios.palette.background };
-  const pad = padded ? { padding: spacing.lg } : null;
+  const p = usePalette();
+  const insets = useSafeAreaInsets();
+  const clearance = useBottomClearance();
+  const root = useRef<View>(null);
+  const keyboard = useKeyboardOverlap(root);
 
-  if (scroll) {
-    return (
+  return (
+    <View
+      ref={root}
+      collapsable={false}
+      style={[styles.flex, { backgroundColor: p.background, paddingBottom: keyboard }]}
+    >
+      {glow ? <AmbientGlow /> : null}
       <ScrollView
-        style={[styles.flex, bg]}
-        contentContainerStyle={[pad, { paddingBottom: spacing.xxxl }, contentStyle]}
-        refreshControl={refreshControl}
+        style={styles.flex}
+        contentContainerStyle={[
+          padded && styles.padded,
+          { paddingBottom: footer || keyboard ? spacing.md : clearance },
+          contentStyle,
+        ]}
+        refreshControl={
+          refreshControl
+            ? cloneElement(refreshControl, {
+                colors: [p.accentText],
+                tintColor: p.accentText,
+                progressBackgroundColor: p.elevatedSurface,
+                progressViewOffset: insets.top,
+              })
+            : undefined
+        }
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
         {children}
       </ScrollView>
-    );
-  }
-  return <View style={[styles.flex, bg, pad, contentStyle]}>{children}</View>;
+      {footer ? (
+        <View
+          style={[
+            styles.footer,
+            { borderTopColor: p.separator, paddingBottom: spacing.sm + (keyboard ? 0 : insets.bottom) },
+          ]}
+        >
+          {footer}
+        </View>
+      ) : null}
+    </View>
+  );
 }
 
-const styles = StyleSheet.create({ flex: { flex: 1 } });
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  padded: { padding: spacing.sm },
+  footer: {
+    paddingHorizontal: spacing.sm,
+    paddingTop: spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+});

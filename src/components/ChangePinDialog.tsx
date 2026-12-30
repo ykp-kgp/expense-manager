@@ -1,34 +1,42 @@
 import { useState } from 'react';
-import { Alert } from 'react-native';
-import { Button, TextInput } from 'react-native-paper';
-import { AppDialog, AppText } from '@/components/ui';
+import { AppDialog, Button, FieldError, TextField } from '@/components/ui';
 import { rememberBackupPin, setPin, verifyPin } from '@/lib/auth';
-import { spacing } from '@/theme/tokens';
+import { showAlert } from '@/lib/dialog';
 
 /** Keep mounted while hidden, so typed digits survive closing and reopening. */
 export function ChangePinDialog({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const [currentPin, setCurrentPin] = useState('');
   const [newPin, setNewPin] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ field: 'current' | 'new'; message: string } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   const save = async () => {
     setError(null);
-    if (!(await verifyPin(currentPin))) {
-      setError('Current PIN is incorrect.');
-      return;
+    setFailed(false);
+    setBusy(true);
+    try {
+      if (!(await verifyPin(currentPin))) {
+        setError({ field: 'current', message: 'Current PIN is incorrect.' });
+        return;
+      }
+      if (!/^\d{4,6}$/.test(newPin)) {
+        setError({ field: 'new', message: 'New PIN must be 4–6 digits.' });
+        return;
+      }
+      await setPin(newPin);
+      // Keep the biometric backup shortcut in sync with the new PIN (no-op when
+      // biometrics are off).
+      await rememberBackupPin(newPin);
+      onClose();
+      setCurrentPin('');
+      setNewPin('');
+      showAlert('PIN updated');
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
     }
-    if (!/^\d{4,6}$/.test(newPin)) {
-      setError('New PIN must be 4–6 digits.');
-      return;
-    }
-    await setPin(newPin);
-    // Keep the biometric backup shortcut in sync with the new PIN (no-op when
-    // biometrics are off).
-    await rememberBackupPin(newPin);
-    onClose();
-    setCurrentPin('');
-    setNewPin('');
-    Alert.alert('PIN updated');
   };
 
   return (
@@ -38,35 +46,30 @@ export function ChangePinDialog({ visible, onClose }: { visible: boolean; onClos
       title="Change PIN"
       actions={
         <>
-          <Button onPress={onClose}>Cancel</Button>
-          <Button mode="contained" onPress={save}>Save</Button>
+          <Button variant="ghost" label="Cancel" onPress={onClose} />
+          <Button label="Save" onPress={save} loading={busy} />
         </>
       }
     >
-      <TextInput
+      <TextField
         label="Current PIN"
-        mode="outlined"
         keyboardType="number-pad"
         secureTextEntry
         value={currentPin}
         onChangeText={setCurrentPin}
         maxLength={6}
-        style={{ marginBottom: spacing.sm }}
+        error={error?.field === 'current' ? error.message : null}
       />
-      <TextInput
-        label="New PIN (4-6 digits)"
-        mode="outlined"
+      <TextField
+        label="New PIN (4–6 digits)"
         keyboardType="number-pad"
         secureTextEntry
         value={newPin}
         onChangeText={setNewPin}
         maxLength={6}
+        error={error?.field === 'new' ? error.message : null}
       />
-      {error ? (
-        <AppText variant="footnote" tone="negative" style={{ marginTop: spacing.sm }}>
-          {error}
-        </AppText>
-      ) : null}
+      <FieldError message={failed ? 'Could not change your PIN. Please try again.' : null} />
     </AppDialog>
   );
 }

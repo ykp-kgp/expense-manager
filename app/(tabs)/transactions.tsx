@@ -1,29 +1,37 @@
 import { useCallback, useMemo, useState } from 'react';
-import { View, StyleSheet, SectionList, Pressable } from 'react-native';
-import { Menu } from 'react-native-paper';
+import { SectionList, StyleSheet, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { subMonths } from 'date-fns';
 import { confirmDelete } from '@/lib/confirm';
 import { useDb } from '@/lib/db-context';
-import { useReloadOnFocus } from '@/lib/hooks';
+import { useLoadState } from '@/lib/hooks';
 import { useSettings } from '@/lib/settings-context';
 import { listExpenses, deleteExpense, type ExpenseWithRefs } from '@/lib/queries';
 import { ExpenseRow } from '@/components/ExpenseRow';
+import { OptionSheet } from '@/components/OptionSheet';
 import { formatCurrency, formatDate, monthRange, plural } from '@/lib/format';
 import {
   AddButton,
   AppText,
+  Card,
+  Chip,
   EmptyState,
+  ErrorState,
+  IconButton,
+  Label,
   LargeTitle,
+  ROW_TEXT_INSET,
   SearchField,
   Segmented,
   Separator,
+  SkeletonRows,
+  useBottomClearance,
   type IconName,
 } from '@/components/ui';
-import { useAppTheme } from '@/theme';
-import { radius, spacing } from '@/theme/tokens';
+import { usePalette } from '@/theme';
+import { radius, size, spacing } from '@/theme/tokens';
 
 type DateRange = 'this_month' | 'last_month' | 'last_3_months' | 'all';
 
@@ -51,9 +59,9 @@ function datesFor(range: DateRange): { startDate?: string; endDate?: string } {
 }
 
 export default function Transactions() {
-  const { ios } = useAppTheme();
-  const p = ios.palette;
+  const p = usePalette();
   const router = useRouter();
+  const clearance = useBottomClearance();
   const insets = useSafeAreaInsets();
   const { categories, paymentMethods, bump } = useDb();
   const { settings } = useSettings();
@@ -79,7 +87,7 @@ export default function Transactions() {
     setItems(await listExpenses(filter));
   }, [filter]);
 
-  useReloadOnFocus(load);
+  const { status, retry } = useLoadState(load);
 
   const sections = useMemo(() => {
     const map = new Map<string, ExpenseWithRefs[]>();
@@ -116,23 +124,33 @@ export default function Transactions() {
     });
   };
 
+  const addExpense = () => router.push('/modal/add-expense');
+  const filtered =
+    range !== 'this_month' || categoryId !== null || paymentMethodId !== null || search.trim() !== '';
+  const clearFilters = () => {
+    setSearch('');
+    setRange('this_month');
+    setCategoryId(null);
+    setPaymentMethodId(null);
+  };
+
   return (
     <View style={[styles.flex, { backgroundColor: p.background }]}>
       {selected.size > 0 ? (
-        <View style={[styles.selectionBar, { paddingTop: insets.top + spacing.sm, borderBottomColor: p.separator }]}>
-          <Pressable onPress={() => setSelected(new Set())} hitSlop={8}>
-            <AppText variant="body" tone="tint">Cancel</AppText>
-          </Pressable>
-          <AppText variant="headline">{selected.size} selected</AppText>
-          <Pressable onPress={deleteSelected} hitSlop={8}>
-            <AppText variant="body" tone="negative" weight="600">Delete</AppText>
-          </Pressable>
+        <View style={[styles.selectionBar, { paddingTop: insets.top + spacing.sm }]}>
+          <IconButton icon="close" label="Cancel selection" onPress={() => setSelected(new Set())} />
+          <AppText variant="heading" tabular accessibilityLiveRegion="polite" style={styles.flex}>
+            {selected.size} selected
+          </AppText>
+          <IconButton
+            icon="trash-can-outline"
+            label={`Delete ${plural(selected.size, 'expense')}`}
+            color={p.error}
+            onPress={deleteSelected}
+          />
         </View>
       ) : (
-        <LargeTitle
-          title="Activity"
-          trailing={<AddButton onPress={() => router.push('/modal/add-expense')} />}
-        />
+        <LargeTitle title="Activity" trailing={<AddButton onPress={addExpense} />} />
       )}
 
       <View style={styles.controls}>
@@ -158,58 +176,81 @@ export default function Transactions() {
         </View>
       </View>
 
-      <SectionList
-        sections={sections}
-        keyExtractor={(item) => String(item.id)}
-        contentContainerStyle={styles.listContent}
-        stickySectionHeadersEnabled={false}
-        renderSectionHeader={({ section }) => (
-          <View style={styles.sectionHeader}>
-            <AppText variant="footnote" tone="secondary" weight="600" style={{ letterSpacing: 0.3 }}>
-              {section.title.toUpperCase()}
-            </AppText>
-            <AppText variant="footnote" tone="secondary" weight="600">
-              {formatCurrency(section.total, settings.currency)}
-            </AppText>
-          </View>
-        )}
-        ListEmptyComponent={
-          <EmptyState
-            icon="magnify"
-            iconSize={30}
-            text="No expenses match your filters."
-            style={{ paddingVertical: spacing.xxxl }}
-          />
-        }
-        renderItem={({ item, index, section }) => {
-          const first = index === 0;
-          const last = index === section.data.length - 1;
-          return (
-            <View
-              style={[
-                styles.itemWrap,
-                { backgroundColor: p.groupedCard },
-                first && styles.itemFirst,
-                last && styles.itemLast,
-              ]}
-            >
-              <ExpenseRow
-                item={item}
-                currency={settings.currency}
-                selected={selected.has(item.id)}
-                onPress={() => onItemPress(item)}
-                onLongPress={() => toggleSelect(item.id)}
-              />
-              {!last ? <Separator inset={64} /> : null}
+      {status === 'loading' ? (
+        <View style={styles.state}>
+          <SkeletonRows count={6} />
+        </View>
+      ) : status === 'error' ? (
+        <View style={styles.state}>
+          <Card>
+            <ErrorState title="Could not load your expenses" onRetry={retry} />
+          </Card>
+        </View>
+      ) : (
+        <SectionList
+          sections={sections}
+          keyExtractor={(item) => String(item.id)}
+          contentContainerStyle={[styles.listContent, { paddingBottom: clearance }]}
+          stickySectionHeadersEnabled={false}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          showsVerticalScrollIndicator={false}
+          renderSectionHeader={({ section }) => (
+            <View style={styles.sectionHeader}>
+              <Label style={styles.sectionTitle}>{section.title}</Label>
+              <AppText variant="caption" tone="secondary" weight="600" tabular>
+                {formatCurrency(section.total, settings.currency)}
+              </AppText>
             </View>
-          );
-        }}
-      />
+          )}
+          ListEmptyComponent={
+            filtered ? (
+              <EmptyState
+                icon="magnify"
+                title="No matches"
+                text="No expenses match your filters."
+                action={{ label: 'Clear filters', onPress: clearFilters }}
+              />
+            ) : (
+              <EmptyState
+                icon="calendar-blank-outline"
+                title="Nothing logged this month"
+                action={{ label: 'Add expense', onPress: addExpense }}
+              />
+            )
+          }
+          renderItem={({ item, index, section }) => {
+            const first = index === 0;
+            const last = index === section.data.length - 1;
+            return (
+              <View
+                style={[
+                  styles.itemWrap,
+                  { backgroundColor: p.surface1, borderColor: p.glassBorder },
+                  first ? styles.itemFirst : styles.itemNotFirst,
+                  last ? styles.itemLast : styles.itemNotLast,
+                ]}
+              >
+                <ExpenseRow
+                  item={item}
+                  currency={settings.currency}
+                  selected={selected.has(item.id)}
+                  onPress={() => onItemPress(item)}
+                  onLongPress={() => toggleSelect(item.id)}
+                />
+                {!last ? <Separator inset={ROW_TEXT_INSET} /> : null}
+              </View>
+            );
+          }}
+        />
+      )}
     </View>
   );
 }
 
-/** Filter chip that opens a menu of `items` plus an "all" entry. */
+const ALL = 'all';
+
+/** Filter chip that opens a sheet of `items` plus an "all" entry. */
 function FilterMenu({
   label,
   allLabel,
@@ -221,97 +262,81 @@ function FilterMenu({
   label: string;
   allLabel: string;
   icon: IconName;
-  items: Array<{ id: number; name: string }>;
+  items: Array<{ id: number; name: string; icon: string; color?: string }>;
   selectedId: number | null;
   onSelect: (id: number | null) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const choose = (id: number | null) => {
-    onSelect(id);
-    setOpen(false);
-  };
   return (
-    <Menu
-      visible={open}
-      onDismiss={() => setOpen(false)}
-      anchor={
-        <FilterChip
-          label={items.find((i) => i.id === selectedId)?.name ?? label}
-          active={selectedId !== null}
-          icon={icon}
-          onPress={() => setOpen(true)}
-        />
-      }
-    >
-      <Menu.Item onPress={() => choose(null)} title={allLabel} />
-      {items.map((i) => (
-        <Menu.Item key={i.id} onPress={() => choose(i.id)} title={i.name} />
-      ))}
-    </Menu>
-  );
-}
-
-function FilterChip({
-  label,
-  active,
-  icon,
-  onPress,
-}: {
-  label: string;
-  active: boolean;
-  icon: IconName;
-  onPress: () => void;
-}) {
-  const { ios } = useAppTheme();
-  const p = ios.palette;
-  return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.chip,
-        { backgroundColor: active ? p.selection : p.fill },
-        pressed && { opacity: 0.6 },
-      ]}
-    >
-      <MaterialCommunityIcons name={icon} size={15} color={active ? p.tint : p.secondaryLabel} />
-      <AppText variant="footnote" weight={active ? '600' : '400'} color={active ? p.tint : p.label} numberOfLines={1}>
-        {label}
-      </AppText>
-      <MaterialCommunityIcons name="chevron-down" size={15} color={active ? p.tint : p.secondaryLabel} />
-    </Pressable>
+    <View style={styles.filter}>
+      <Chip
+        role="button"
+        label={items.find((i) => i.id === selectedId)?.name ?? label}
+        icon={icon}
+        selected={selectedId !== null}
+        trailing={(color) => (
+          <MaterialCommunityIcons name="chevron-down" size={size.iconSm} color={color} />
+        )}
+        onPress={() => setOpen(true)}
+      />
+      <OptionSheet
+        visible={open}
+        title={label}
+        options={[
+          { value: ALL, label: allLabel, icon },
+          ...items.map((i) => ({
+            value: String(i.id),
+            label: i.name,
+            icon: i.icon as IconName,
+            iconColor: i.color,
+          })),
+        ]}
+        value={selectedId === null ? ALL : String(selectedId)}
+        onSelect={(v) => onSelect(v === ALL ? null : Number(v))}
+        onClose={() => setOpen(false)}
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  // Same metrics as LargeTitle, so the list doesn't move when selection starts.
   selectionBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    gap: spacing.xs,
+    paddingHorizontal: spacing.sm,
+    paddingBottom: spacing.sm,
   },
-  controls: { paddingHorizontal: spacing.lg, gap: spacing.md, paddingBottom: spacing.md },
-  filterRow: { flexDirection: 'row', gap: spacing.sm },
-  chip: {
+  controls: { paddingHorizontal: spacing.sm, gap: spacing.xs, paddingBottom: spacing.xs },
+  filterRow: { flexDirection: 'row', gap: spacing.xs },
+  filter: { flexShrink: 1 },
+  state: { padding: spacing.sm },
+  listContent: { paddingHorizontal: spacing.sm },
+  sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs + 2,
-    borderRadius: radius.pill,
-  },
-  listContent: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxxl },
-  sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.sm,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.xs,
     paddingHorizontal: spacing.xs,
   },
-  itemWrap: { overflow: 'hidden' },
-  itemFirst: { borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg },
-  itemLast: { borderBottomLeftRadius: radius.lg, borderBottomRightRadius: radius.lg },
+  sectionTitle: { flex: 1 },
+  itemWrap: { overflow: 'hidden', borderLeftWidth: size.border, borderRightWidth: size.border },
+  // Rows change position as expenses are added or deleted. Every edge needs an
+  // explicit value: on Android, removing a border width resets it to NaN, which
+  // breaks the `overflow: 'hidden'` clip and can hide the whole row.
+  itemFirst: {
+    borderTopWidth: size.border,
+    borderTopLeftRadius: radius.card,
+    borderTopRightRadius: radius.card,
+  },
+  itemNotFirst: { borderTopWidth: 0, borderTopLeftRadius: 0, borderTopRightRadius: 0 },
+  itemLast: {
+    borderBottomWidth: size.border,
+    borderBottomLeftRadius: radius.card,
+    borderBottomRightRadius: radius.card,
+  },
+  itemNotLast: { borderBottomWidth: 0, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
 });

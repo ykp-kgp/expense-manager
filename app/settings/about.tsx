@@ -1,24 +1,22 @@
-import { View, StyleSheet, Linking, Pressable } from 'react-native';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import type { ReactNode } from 'react';
+import { Linking, StyleSheet, View } from 'react-native';
 import Constants from 'expo-constants';
-import { AppText, Card, Eyebrow, Screen } from '@/components/ui';
-import { useAppTheme } from '@/theme';
+import { AppMark } from '@/components/AppMark';
+import { AppText, Button, Card, Screen } from '@/components/ui';
 import { spacing } from '@/theme/tokens';
 
 export default function About() {
-  const { ios } = useAppTheme();
-  const p = ios.palette;
   return (
-    <Screen scroll contentStyle={{ gap: spacing.lg }}>
+    <Screen contentStyle={styles.content}>
       <View style={styles.hero}>
-        <View style={[styles.appIcon, { backgroundColor: p.tint }]}>
-          <MaterialCommunityIcons name="wallet-outline" size={34} color={p.onTint} />
+        <AppMark />
+        <View>
+          <AppText variant="heading" center>Expense Manager</AppText>
+          <AppText variant="caption" tone="secondary" center tabular>
+            Version {Constants.expoConfig?.version ?? '1.0.0'}
+          </AppText>
         </View>
-        <AppText variant="title2" weight="700">Expense Manager</AppText>
-        <AppText variant="subhead" tone="secondary">
-          Version {Constants.expoConfig?.version ?? '1.0.0'}
-        </AppText>
-        <AppText variant="subhead" tone="secondary" style={styles.center}>
+        <AppText tone="secondary" center>
           A privacy-first, offline-only expense tracker. Your data lives on your device and is never
           sent to any server unless you explicitly enable backup to your own Google Drive.
         </AppText>
@@ -47,51 +45,43 @@ export default function About() {
       </Block>
 
       <Block title="Open Source Notices">
-        <AppText variant="subhead" tone="secondary">
+        <AppText tone="secondary">
           Built with React Native, Expo, react-native-paper, drizzle-orm, and other open-source libraries. Their
           licenses are available in the project repository.
         </AppText>
       </Block>
 
-      <Pressable
+      <Button
+        variant="secondary"
+        icon="email-outline"
+        label="Contact support"
         onPress={() => Linking.openURL('mailto:ykp.support@gmail.com')}
-        style={({ pressed }) => [styles.contact, pressed && { opacity: 0.6 }]}
-      >
-        <MaterialCommunityIcons name="email-outline" size={18} color={p.tint} />
-        <AppText variant="body" tone="tint">Contact support</AppText>
-      </Pressable>
+      />
     </Screen>
   );
 }
 
-function Block({ title, children }: { title: string; children: React.ReactNode }) {
+function Block({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <View style={{ gap: spacing.sm }}>
-      <Eyebrow style={{ marginLeft: spacing.xs }}>{title}</Eyebrow>
-      <Card style={{ gap: spacing.md }}>{children}</Card>
+    <View style={styles.block}>
+      <AppText variant="heading" accessibilityRole="header">{title}</AppText>
+      <Card style={styles.card}>{children}</Card>
     </View>
   );
 }
 
 function P({ label, children }: { label: string; children: string }) {
   return (
-    <AppText variant="subhead" tone="secondary">
-      <AppText variant="subhead" weight="600" tone="primary">{label}</AppText>
+    <AppText tone="secondary">
+      <AppText weight="600">{label}</AppText>
       {children}
     </AppText>
   );
 }
 
 const styles = StyleSheet.create({
-  hero: { alignItems: 'center', gap: spacing.xs, paddingVertical: spacing.md },
-  appIcon: {
-    width: 72,
-    height: 72,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.sm,
-  },
-  center: { textAlign: 'center', marginTop: spacing.sm },
-  contact: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, paddingVertical: spacing.sm },
+  content: { gap: spacing.md },
+  hero: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm },
+  block: { gap: spacing.xs },
+  card: { gap: spacing.sm },
 });

@@ -1,9 +1,11 @@
-import { View, StyleSheet, Pressable } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { AppText, IconTile, type IconName } from '@/components/ui';
 import type { ExpenseWithRefs } from '@/lib/queries';
 import { formatCurrency, formatDate } from '@/lib/format';
-import { useAppTheme } from '@/theme';
-import { spacing } from '@/theme/tokens';
-import { AppText, TintedIconTile, type IconName } from '@/components/ui';
+import { haptic } from '@/lib/haptics';
+import { usePalette } from '@/theme';
+import { radius, size, spacing } from '@/theme/tokens';
 
 export function ExpenseRow({
   item,
@@ -20,9 +22,7 @@ export function ExpenseRow({
   selected?: boolean;
   showDate?: boolean;
 }) {
-  const { ios } = useAppTheme();
-  const p = ios.palette;
-  const color = item.categoryColor ?? p.tint;
+  const p = usePalette();
   const subtitle =
     [item.note || item.paymentMethodName, showDate ? formatDate(item.date, 'd MMM') : null]
       .filter(Boolean)
@@ -31,26 +31,40 @@ export function ExpenseRow({
   return (
     <Pressable
       onPress={onPress}
-      onLongPress={onLongPress}
-      android_ripple={{ color: p.fill }}
+      onLongPress={
+        onLongPress
+          ? () => {
+              haptic('longPress');
+              onLongPress();
+            }
+          : undefined
+      }
+      accessibilityRole="button"
+      accessibilityState={{ selected: !!selected }}
       style={({ pressed }) => [
         styles.row,
-        selected ? { backgroundColor: p.selection } : null,
-        pressed && onPress ? { backgroundColor: p.fill } : null,
+        selected ? { backgroundColor: p.accentSoft } : null,
+        pressed && onPress ? { backgroundColor: p.fillPressed } : null,
       ]}
     >
-      <TintedIconTile icon={item.categoryIcon as IconName} color={color} />
+      {selected ? (
+        <View style={[styles.check, { backgroundColor: p.accent }]}>
+          <MaterialCommunityIcons name="check" size={size.icon} color={p.onAccent} />
+        </View>
+      ) : (
+        <IconTile icon={item.categoryIcon as IconName} color={item.categoryColor} />
+      )}
       <View style={styles.text}>
-        <AppText variant="body" weight="600" numberOfLines={1}>
+        <AppText weight="500" numberOfLines={1}>
           {item.categoryName}
         </AppText>
         {subtitle ? (
-          <AppText variant="footnote" tone="secondary" numberOfLines={1}>
+          <AppText variant="caption" tone="secondary" numberOfLines={1}>
             {subtitle}
           </AppText>
         ) : null}
       </View>
-      <AppText variant="headline" numberOfLines={1}>
+      <AppText weight="600" tabular numberOfLines={1}>
         {formatCurrency(item.amount, currency)}
       </AppText>
     </Pressable>
@@ -61,10 +75,17 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md - 1,
-    gap: spacing.md,
-    minHeight: 56,
+    gap: spacing.sm,
+    minHeight: size.touch + spacing.sm,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
   },
-  text: { flex: 1, gap: 1 },
+  check: {
+    width: size.tile,
+    height: size.tile,
+    borderRadius: radius.control,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  text: { flex: 1 },
 });

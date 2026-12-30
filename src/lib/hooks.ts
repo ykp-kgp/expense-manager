@@ -5,7 +5,7 @@ import { useDb } from './db-context';
 import { systemUsesHour12 } from './format';
 
 /** Runs `load` once the DB is ready, after every data change, and on screen focus. */
-export function useReloadOnFocus(load: () => Promise<void>) {
+function useReloadOnFocus(load: () => Promise<void>) {
   const { ready, version } = useDb();
 
   useEffect(() => {
@@ -17,6 +17,29 @@ export function useReloadOnFocus(load: () => Promise<void>) {
       if (ready) load();
     }, [ready, load])
   );
+}
+
+/** `useReloadOnFocus` plus the loading and error states a screen needs to show. */
+export function useLoadState(load: () => Promise<void>) {
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+
+  const reload = useCallback(async () => {
+    try {
+      await load();
+      setStatus('ready');
+    } catch {
+      setStatus('error');
+    }
+  }, [load]);
+
+  useReloadOnFocus(reload);
+
+  const retry = useCallback(() => {
+    setStatus('loading');
+    void reload();
+  }, [reload]);
+
+  return { status, reload, retry };
 }
 
 /**

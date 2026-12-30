@@ -1,7 +1,9 @@
-import { View, StyleSheet, Pressable } from 'react-native';
+import type { ReactNode } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { AppText } from '@/components/ui';
-import { useAppTheme } from '@/theme';
+import { AppText, PressableScale } from '@/components/ui';
+import { usePalette } from '@/theme';
+import { radius, size, spacing } from '@/theme/tokens';
 
 type Props = {
   onDigit: (d: string) => void;
@@ -14,25 +16,26 @@ type Props = {
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
 
 export function PinKeypad({ onDigit, onBackspace, onBiometric, showBiometric, disabled }: Props) {
-  const { ios } = useAppTheme();
-  const p = ios.palette;
+  const p = usePalette();
+  const digit = (k: string) => (
+    <PadButton key={k} label={k} filled onPress={() => onDigit(k)} disabled={disabled}>
+      {/* Keys have a fixed size, so digits stop growing before they clip. */}
+      <AppText variant="display" weight="500" maxFontSizeMultiplier={1.5}>{k}</AppText>
+    </PadButton>
+  );
   return (
     <View style={styles.grid}>
-      {KEYS.map((k) => (
-        <PadButton key={k} onPress={() => onDigit(k)} disabled={disabled}>
-          <AppText variant="title1" weight="400">{k}</AppText>
+      {KEYS.map(digit)}
+      {showBiometric && onBiometric ? (
+        <PadButton label="Unlock with biometrics" onPress={onBiometric} disabled={disabled}>
+          <MaterialCommunityIcons name="fingerprint" size={size.iconLg} color={p.accentText} />
         </PadButton>
-      ))}
-      <PadButton onPress={onBiometric} disabled={!showBiometric || disabled}>
-        {showBiometric ? (
-          <MaterialCommunityIcons name="fingerprint" size={28} color={p.tint} />
-        ) : null}
-      </PadButton>
-      <PadButton onPress={() => onDigit('0')} disabled={disabled}>
-        <AppText variant="title1" weight="400">0</AppText>
-      </PadButton>
-      <PadButton onPress={onBackspace} disabled={disabled}>
-        <MaterialCommunityIcons name="backspace-outline" size={26} color={p.label} />
+      ) : (
+        <View style={styles.key} />
+      )}
+      {digit('0')}
+      <PadButton label="Delete digit" onPress={onBackspace} disabled={disabled}>
+        <MaterialCommunityIcons name="backspace-outline" size={size.icon} color={p.text} />
       </PadButton>
     </View>
   );
@@ -40,44 +43,48 @@ export function PinKeypad({ onDigit, onBackspace, onBiometric, showBiometric, di
 
 function PadButton({
   children,
+  label,
   onPress,
-  disabled,
+  filled,
+  disabled = false,
 }: {
-  children: React.ReactNode;
-  onPress?: () => void;
+  children: ReactNode;
+  label: string;
+  onPress: () => void;
+  filled?: boolean;
   disabled?: boolean;
 }) {
-  const { ios } = useAppTheme();
+  const p = usePalette();
   return (
-    <Pressable
-      android_ripple={{ color: ios.palette.fill, borderless: true }}
+    <PressableScale
       onPress={onPress}
-      disabled={disabled || !onPress}
-      style={({ pressed }) => [
-        styles.btn,
-        pressed && !disabled ? { backgroundColor: ios.palette.fill } : null,
-        { opacity: disabled ? 0.3 : 1 },
-      ]}
+      disabled={disabled}
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      style={[styles.key, filled && { backgroundColor: p.fill }, disabled && styles.disabled]}
     >
       {children}
-    </Pressable>
+    </PressableScale>
   );
 }
+
+const GAP = spacing.sm;
 
 const styles = StyleSheet.create({
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    justifyContent: 'center',
-    width: 280,
+    columnGap: spacing.md,
+    rowGap: GAP,
+    width: size.key * 3 + spacing.md * 2,
     alignSelf: 'center',
   },
-  btn: {
-    width: 80,
-    height: 80,
-    margin: 6,
-    borderRadius: 40,
+  key: {
+    width: size.key,
+    height: size.key,
+    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  disabled: { opacity: 0.4 },
 });

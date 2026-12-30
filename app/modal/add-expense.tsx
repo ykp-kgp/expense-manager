@@ -1,34 +1,45 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  View,
-  ScrollView,
-  StyleSheet,
   Image,
-  Alert,
-  Pressable,
-  ActivityIndicator,
   Modal,
+  Pressable,
+  StyleSheet,
   TextInput as RNTextInput,
+  View,
 } from 'react-native';
-import { Button, TextInput } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
+import { IconChips } from '@/components/ChipRow';
 import { DateField } from '@/components/DateField';
-import { IconChips } from '@/components/IconChips';
 import { confirmDelete } from '@/lib/confirm';
 import { useDb } from '@/lib/db-context';
+import { showAlert } from '@/lib/dialog';
 import { useSettings } from '@/lib/settings-context';
 import { createExpense, deleteExpense, getExpense, updateExpense } from '@/lib/queries';
 import { deleteReceipt, saveReceipt } from '@/lib/receipts';
 import { CURRENCY_SYMBOLS, sanitizeAmount, todayISO } from '@/lib/format';
-import { AppText, Eyebrow } from '@/components/ui';
-import { useAppTheme } from '@/theme';
-import { radius, spacing } from '@/theme/tokens';
+import {
+  AppText,
+  Button,
+  Card,
+  ErrorState,
+  FieldError,
+  IconButton,
+  Label,
+  PressableScale,
+  Screen,
+  Skeleton,
+  SkeletonRows,
+  TextField,
+} from '@/components/ui';
+import { usePalette } from '@/theme';
+import { radius, size, spacing, typography } from '@/theme/tokens';
 
 export default function AddExpenseScreen() {
-  const { ios } = useAppTheme();
-  const p = ios.palette;
+  const p = usePalette();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const params = useLocalSearchParams<{ id?: string }>();
   const editingId = params.id ? parseInt(params.id, 10) : null;
@@ -45,6 +56,9 @@ export default function AddExpenseScreen() {
   const [viewerOpen, setViewerOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [amountError, setAmountError] = useState<string | null>(null);
   const amountRef = useRef<RNTextInput>(null);
 
   // Load the existing expense (edit mode) exactly once. The form stays hidden
@@ -53,6 +67,7 @@ export default function AddExpenseScreen() {
     let cancelled = false;
     (async () => {
       if (editingId) {
+        setLoadFailed(false);
         const ex = await getExpense(editingId);
         if (!cancelled && ex) {
           setAmount(String(ex.amount));
@@ -64,11 +79,13 @@ export default function AddExpenseScreen() {
         }
       }
       if (!cancelled) setLoaded(true);
-    })();
+    })().catch(() => {
+      if (!cancelled) setLoadFailed(true);
+    });
     return () => {
       cancelled = true;
     };
-  }, [editingId]);
+  }, [editingId, attempt]);
 
   // Apply defaults for NEW expenses only, and only after loading has settled so
   // we never overwrite a loaded value or the user's selection.
@@ -84,7 +101,7 @@ export default function AddExpenseScreen() {
     try {
       setAttachment(await saveReceipt(res.assets[0]));
     } catch {
-      Alert.alert('Could not attach receipt', 'Please try again with a different image.');
+      showAlert('Could not attach receipt', 'Please try again with a different image.');
     }
   };
 
@@ -96,7 +113,8 @@ export default function AddExpenseScreen() {
   const save = async () => {
     const value = parseFloat(amount) || 0;
     if (value <= 0) {
-      Alert.alert('Enter an amount');
+      setAmountError('Enter an amount greater than 0.');
+      amountRef.current?.focus();
       return;
     }
     if (!categoryId || !paymentMethodId) return;
@@ -116,6 +134,8 @@ export default function AddExpenseScreen() {
       else await createExpense({ ...payload, createdAt: now });
       bump();
       router.back();
+    } catch {
+      showAlert('Could not save expense', 'Please try again.');
     } finally {
       setBusy(false);
     }
@@ -132,156 +152,197 @@ export default function AddExpenseScreen() {
 
   if (editingId && !loaded) {
     return (
-      <View style={[styles.flex, styles.center, { backgroundColor: p.background }]}>
-        <ActivityIndicator color={p.tint} />
-      </View>
+      <Screen contentStyle={styles.loading}>
+        {loadFailed ? (
+          <Card>
+            <ErrorState title="Could not load this expense" onRetry={() => setAttempt((n) => n + 1)} />
+          </Card>
+        ) : (
+          <>
+            <Skeleton width="48%" height={spacing.lg} style={styles.centered} />
+            <SkeletonRows count={4} />
+          </>
+        )}
+      </Screen>
     );
   }
 
   return (
-    <View style={[styles.flex, { backgroundColor: p.background }]}>
-      <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
-        {/* Amount */}
-        <Pressable style={styles.amountBox} onPress={() => amountRef.current?.focus()}>
-          <Eyebrow style={{ marginBottom: spacing.xs }}>Amount</Eyebrow>
-          <View style={styles.amountRow}>
-            <AppText weight="700" style={[styles.amountText, { color: p.label }]}>
-              {symbol}
-            </AppText>
-            <RNTextInput
-              ref={amountRef}
-              value={amount}
-              onChangeText={(text) => setAmount(sanitizeAmount(text))}
-              keyboardType="decimal-pad"
-              placeholder="0"
-              placeholderTextColor={p.tertiaryLabel}
-              autoFocus={!editingId}
-              style={[styles.amountText, styles.amountInput, { color: p.label }]}
-            />
-          </View>
-        </Pressable>
-
-        <Eyebrow style={styles.label}>Category</Eyebrow>
-        <IconChips items={categories} selectedId={categoryId} onSelect={setCategoryId} />
-
-        <Eyebrow style={styles.label}>Payment method</Eyebrow>
-        <IconChips items={paymentMethods} selectedId={paymentMethodId} onSelect={setPaymentMethodId} />
-
-        <View style={styles.inset}>
-          <DateField label="Date" value={date} onChange={setDate} maximumDate={new Date()} />
-
-          <TextInput
-            label="Note (optional)"
-            value={note}
-            onChangeText={setNote}
-            mode="outlined"
-            multiline
-            style={styles.input}
+    <Screen
+      padded={false}
+      contentStyle={styles.content}
+      footer={
+        <Button label={editingId ? 'Update expense' : 'Save expense'} onPress={save} loading={busy} />
+      }
+    >
+      <Pressable accessible={false} style={styles.amountBox} onPress={() => amountRef.current?.focus()}>
+        <Label>Amount</Label>
+        <View style={styles.amountRow}>
+          <AppText variant="display" tone={amount ? 'primary' : 'secondary'}>
+            {symbol.trim()}
+          </AppText>
+          <RNTextInput
+            ref={amountRef}
+            value={amount}
+            onChangeText={(text) => {
+              setAmount(sanitizeAmount(text));
+              setAmountError(null);
+            }}
+            keyboardType="decimal-pad"
+            placeholder="0"
+            placeholderTextColor={p.textSecondary}
+            selectionColor={p.accentText}
+            cursorColor={p.accentText}
+            autoFocus={!editingId}
+            accessibilityLabel={`Amount in ${settings.currency}`}
+            style={[styles.amountInput, { color: p.text }]}
           />
+        </View>
+        <FieldError message={amountError} center />
+      </Pressable>
 
-          <Pressable
-            onPress={pickImage}
-            style={[styles.receiptRow, { backgroundColor: p.groupedCard, marginTop: spacing.md }]}
-          >
-            <MaterialCommunityIcons name="paperclip" size={20} color={p.tint} />
-            <AppText variant="body" style={{ flex: 1 }}>
-              {attachment ? 'Change receipt' : 'Attach receipt'}
-            </AppText>
-            {attachment ? (
-              <Pressable onPress={removeAttachment} hitSlop={8}>
-                <MaterialCommunityIcons name="close-circle" size={20} color={p.tertiaryLabel} />
+      <View style={styles.field}>
+        <Label style={styles.inset}>Category</Label>
+        <IconChips label="Category" items={categories} selectedId={categoryId} onSelect={setCategoryId} />
+      </View>
+
+      <View style={styles.field}>
+        <Label style={styles.inset}>Payment method</Label>
+        <IconChips
+          label="Payment method"
+          items={paymentMethods}
+          selectedId={paymentMethodId}
+          onSelect={setPaymentMethodId}
+        />
+      </View>
+
+      <View style={[styles.form, styles.inset]}>
+        <DateField label="Date" value={date} onChange={setDate} maximumDate={new Date()} />
+        <TextField label="Note (optional)" value={note} onChangeText={setNote} multiline />
+
+        <View style={styles.field}>
+          <Label>Receipt</Label>
+          <Card padded={false}>
+            <View style={styles.receiptRow}>
+              <Pressable
+                onPress={pickImage}
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.receiptPick, pressed && { backgroundColor: p.fillPressed }]}
+              >
+                <MaterialCommunityIcons name="paperclip" size={size.icon} color={p.textSecondary} />
+                <AppText style={styles.flex}>{attachment ? 'Change receipt' : 'Attach receipt'}</AppText>
+                {attachment ? null : (
+                  <MaterialCommunityIcons name="chevron-right" size={size.icon} color={p.textTertiary} />
+                )}
               </Pressable>
-            ) : (
-              <MaterialCommunityIcons name="chevron-right" size={20} color={p.tertiaryLabel} />
-            )}
-          </Pressable>
+              {attachment ? (
+                <IconButton
+                  icon="close-circle"
+                  label="Remove receipt"
+                  color={p.textSecondary}
+                  onPress={removeAttachment}
+                />
+              ) : null}
+            </View>
+          </Card>
           {attachment ? (
-            <Pressable onPress={() => setViewerOpen(true)}>
-              <Image source={{ uri: attachment }} style={styles.preview} resizeMode="cover" />
-              <View style={styles.previewHint}>
-                <MaterialCommunityIcons name="magnify-plus-outline" size={16} color="#fff" />
-                <AppText variant="caption1" style={{ color: '#fff' }}>Tap to view</AppText>
+            <PressableScale
+              onPress={() => setViewerOpen(true)}
+              accessibilityLabel="View receipt full screen"
+              style={[styles.preview, { borderColor: p.glassBorder }]}
+            >
+              <Image source={{ uri: attachment }} style={styles.previewImage} resizeMode="cover" />
+              <View style={[styles.previewHint, { backgroundColor: p.mediaPlate }]}>
+                <MaterialCommunityIcons name="magnify-plus-outline" size={size.iconSm} color={p.onMedia} />
+                <AppText variant="caption" color={p.onMedia}>Tap to view</AppText>
               </View>
-            </Pressable>
-          ) : null}
-
-          <Button
-            mode="contained"
-            onPress={save}
-            loading={busy}
-            disabled={busy}
-            style={styles.save}
-            contentStyle={styles.saveContent}
-          >
-            {editingId ? 'Update expense' : 'Save expense'}
-          </Button>
-          {editingId ? (
-            <Button mode="text" textColor={p.negative} onPress={remove}>
-              Delete
-            </Button>
+            </PressableScale>
           ) : null}
         </View>
-      </ScrollView>
+
+        {editingId ? <Button variant="destructive" label="Delete" onPress={remove} /> : null}
+      </View>
 
       <Modal
         visible={viewerOpen}
         transparent
+        statusBarTranslucent
+        navigationBarTranslucent
         animationType="fade"
         onRequestClose={() => setViewerOpen(false)}
       >
-        <Pressable style={styles.viewerBackdrop} onPress={() => setViewerOpen(false)}>
-          <Pressable style={styles.viewerClose} onPress={() => setViewerOpen(false)} hitSlop={12}>
-            <MaterialCommunityIcons name="close" size={28} color="#fff" />
+        <View style={[styles.flex, { backgroundColor: p.mediaBackdrop }]}>
+          <Pressable
+            style={styles.flex}
+            accessibilityLabel="Close receipt"
+            onPress={() => setViewerOpen(false)}
+          >
+            {attachment ? (
+              <Image source={{ uri: attachment }} style={styles.viewerImage} resizeMode="contain" />
+            ) : null}
           </Pressable>
-          {attachment ? (
-            <Image source={{ uri: attachment }} style={styles.viewerImage} resizeMode="contain" />
-          ) : null}
-        </Pressable>
+          <IconButton
+            icon="close"
+            label="Close"
+            color={p.onMedia}
+            onPress={() => setViewerOpen(false)}
+            style={[styles.viewerClose, { top: insets.top + spacing.xs, backgroundColor: p.mediaPlate }]}
+          />
+        </View>
       </Modal>
-    </View>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  center: { alignItems: 'center', justifyContent: 'center' },
-  container: { paddingVertical: spacing.lg, paddingBottom: spacing.xxxl, gap: spacing.sm },
-  amountBox: { alignItems: 'center', paddingVertical: spacing.md },
-  amountRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
-  amountText: { fontSize: 48, lineHeight: 56, fontWeight: '700' },
-  amountInput: { minWidth: 80, padding: 0, textAlign: 'center' },
-  label: { marginTop: spacing.lg, marginBottom: spacing.sm, marginLeft: spacing.lg + spacing.xs },
-  inset: { paddingHorizontal: spacing.lg },
-  receiptRow: {
+  loading: { gap: spacing.md },
+  centered: { alignSelf: 'center' },
+  content: { gap: spacing.md, paddingVertical: spacing.sm },
+  inset: { marginHorizontal: spacing.sm },
+  field: { gap: spacing.xs },
+  form: { gap: spacing.md },
+
+  amountBox: { alignItems: 'center', paddingHorizontal: spacing.sm, gap: spacing.micro },
+  amountRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.micro },
+  // No lineHeight: Android clips single-line inputs that set one.
+  amountInput: {
+    minWidth: size.touch,
+    minHeight: size.touch,
+    padding: 0,
+    fontSize: typography.display.fontSize,
+    fontWeight: typography.display.fontWeight,
+    letterSpacing: typography.display.letterSpacing,
+    fontVariant: ['tabular-nums'],
+  },
+
+  receiptRow: { flexDirection: 'row', alignItems: 'center' },
+  receiptPick: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    minHeight: 50,
-    borderRadius: radius.md,
+    gap: spacing.sm,
+    minHeight: size.touch + spacing.xs,
+    paddingHorizontal: spacing.sm,
   },
-  input: { marginTop: spacing.md },
-  preview: { width: '100%', height: 180, borderRadius: radius.lg, marginTop: spacing.md },
+  preview: {
+    height: size.receipt,
+    borderRadius: radius.card,
+    borderWidth: size.border,
+    overflow: 'hidden',
+  },
+  previewImage: { width: '100%', height: '100%' },
   previewHint: {
     position: 'absolute',
-    bottom: spacing.sm,
-    right: spacing.sm,
+    right: spacing.xs,
+    bottom: spacing.xs,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    backgroundColor: 'rgba(0,0,0,0.55)',
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 4,
-    borderRadius: radius.sm,
-  },
-  viewerBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.92)',
-    alignItems: 'center',
-    justifyContent: 'center',
+    gap: spacing.micro,
+    paddingHorizontal: spacing.xs,
+    paddingVertical: spacing.micro,
+    borderRadius: radius.control,
   },
   viewerImage: { width: '100%', height: '100%' },
-  viewerClose: { position: 'absolute', top: 48, right: 24, zIndex: 1 },
-  save: { marginTop: spacing.xl, borderRadius: radius.md },
-  saveContent: { paddingVertical: spacing.xs },
+  viewerClose: { position: 'absolute', right: spacing.sm },
 });

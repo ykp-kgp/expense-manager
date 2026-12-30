@@ -1,6 +1,5 @@
 import { useCallback, useState } from 'react';
-import { View, StyleSheet, Pressable } from 'react-native';
-import { Switch } from 'react-native-paper';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import {
   listRecurringRules,
@@ -10,24 +9,30 @@ import {
 } from '@/lib/queries';
 import { confirmDelete } from '@/lib/confirm';
 import { useDb } from '@/lib/db-context';
-import { useReloadOnFocus } from '@/lib/hooks';
+import { haptic } from '@/lib/haptics';
+import { useLoadState } from '@/lib/hooks';
 import { useSettings } from '@/lib/settings-context';
 import { formatCurrency, formatDate } from '@/lib/format';
 import {
   AppText,
+  Button,
+  Card,
   EmptyState,
+  ErrorState,
   IconTile,
+  Reveal,
+  ROW_TEXT_INSET,
   Screen,
   Separator,
-  TintedIconTile,
+  SkeletonRows,
+  Toggle,
   type IconName,
 } from '@/components/ui';
-import { useAppTheme } from '@/theme';
-import { radius, spacing } from '@/theme/tokens';
+import { usePalette } from '@/theme';
+import { size, spacing } from '@/theme/tokens';
 
 export default function RecurringList() {
-  const { ios } = useAppTheme();
-  const p = ios.palette;
+  const p = usePalette();
   const router = useRouter();
   const { settings } = useSettings();
   const { bump } = useDb();
@@ -37,7 +42,7 @@ export default function RecurringList() {
     setRules(await listRecurringRules());
   }, []);
 
-  useReloadOnFocus(load);
+  const { status, retry } = useLoadState(load);
 
   const toggleActive = async (id: number, active: boolean) => {
     await updateRecurringRule(id, { active });
@@ -51,59 +56,85 @@ export default function RecurringList() {
     });
   };
 
-  return (
-    <Screen scroll>
-      <View style={[styles.card, { backgroundColor: p.groupedCard }]}>
-        <Pressable
-          onPress={() => router.push('/settings/recurring-edit')}
-          style={({ pressed }) => [styles.addRow, pressed && { backgroundColor: p.fill }]}
-        >
-          <IconTile icon="plus" iconSize={18} background={p.tint} />
-          <AppText variant="body" tone="tint" weight="600">Add recurring expense</AppText>
-        </Pressable>
-      </View>
+  const addRule = () => router.push('/settings/recurring-edit');
 
-      {rules.length === 0 ? (
-        <EmptyState
-          icon="repeat"
-          text="No recurring expenses yet."
-          style={{ paddingVertical: spacing.xxxl }}
-        />
-      ) : (
-        <View style={[styles.card, { backgroundColor: p.groupedCard }]}>
+  if (status === 'loading') {
+    return (
+      <Screen>
+        <SkeletonRows count={4} />
+      </Screen>
+    );
+  }
+
+  if (status === 'error') {
+    return (
+      <Screen>
+        <Card>
+          <ErrorState title="Could not load recurring expenses" onRetry={retry} />
+        </Card>
+      </Screen>
+    );
+  }
+
+  if (rules.length === 0) {
+    return (
+      <Screen>
+        <Card>
+          <EmptyState
+            icon="repeat"
+            title="No recurring expenses yet"
+            text="Add rent, bills or subscriptions once and they are logged for you."
+            action={{ label: 'Add recurring expense', onPress: addRule }}
+          />
+        </Card>
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen footer={<Button icon="plus" label="Add recurring expense" onPress={addRule} />}>
+      <Reveal style={styles.list}>
+        <Card padded={false}>
           {rules.map((item, i) => (
             <View key={item.id}>
-              <Pressable
-                onPress={() => router.push(`/settings/recurring-edit?id=${item.id}`)}
-                onLongPress={() => remove(item.id)}
-                style={({ pressed }) => [styles.row, pressed && { backgroundColor: p.fill }]}
-              >
-                <TintedIconTile
-                  icon={(item.categoryIcon ?? 'repeat') as IconName}
-                  color={item.categoryColor ?? p.tint}
-                />
-                <View style={styles.text}>
-                  <AppText variant="body" weight="600" numberOfLines={1}>
-                    {item.categoryName} · {formatCurrency(item.amount, settings.currency)}
-                  </AppText>
-                  <AppText variant="footnote" tone="secondary" numberOfLines={1}>
-                    {capitalize(item.frequency)} • next {formatDate(item.next_run_date)}
-                  </AppText>
-                </View>
-                <Switch
+              {i > 0 ? <Separator inset={ROW_TEXT_INSET} /> : null}
+              <View style={styles.row}>
+                <Pressable
+                  onPress={() => router.push(`/settings/recurring-edit?id=${item.id}`)}
+                  onLongPress={() => {
+                    haptic('longPress');
+                    remove(item.id);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityHint="Opens the rule. Press and hold to delete."
+                  style={({ pressed }) => [styles.main, pressed && { backgroundColor: p.fillPressed }]}
+                >
+                  <IconTile
+                    icon={(item.categoryIcon ?? 'repeat') as IconName}
+                    color={item.categoryColor}
+                  />
+                  <View style={styles.text}>
+                    <AppText weight="500" tabular>
+                      {item.categoryName} · {formatCurrency(item.amount, settings.currency)}
+                    </AppText>
+                    <AppText variant="caption" tone="secondary" tabular>
+                      {capitalize(item.frequency)} • next {formatDate(item.next_run_date)}
+                    </AppText>
+                  </View>
+                </Pressable>
+                <Toggle
+                  label={`${item.categoryName} rule active`}
                   value={!!item.active}
                   onValueChange={(v) => toggleActive(item.id, v)}
-                  color={p.toggleOn}
                 />
-              </Pressable>
-              {i < rules.length - 1 ? <Separator inset={64} /> : null}
+              </View>
             </View>
           ))}
-        </View>
-      )}
-      <AppText variant="footnote" tone="secondary" style={styles.hint}>
-        Tap a rule to edit it, or press and hold to delete.
-      </AppText>
+        </Card>
+        <AppText variant="caption" tone="secondary" style={styles.hint}>
+          Tap a rule to edit it, or press and hold to delete.
+        </AppText>
+      </Reveal>
     </Screen>
   );
 }
@@ -113,9 +144,17 @@ function capitalize(s: string) {
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: radius.lg, overflow: 'hidden', marginBottom: spacing.md },
-  addRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, minHeight: 50 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, minHeight: 60 },
-  text: { flex: 1, gap: 1 },
-  hint: { marginLeft: spacing.xs },
+  list: { gap: spacing.xs },
+  row: { flexDirection: 'row', alignItems: 'center', paddingRight: spacing.sm },
+  main: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    minHeight: size.touch + spacing.sm,
+    paddingLeft: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  text: { flex: 1 },
+  hint: { marginHorizontal: spacing.sm },
 });

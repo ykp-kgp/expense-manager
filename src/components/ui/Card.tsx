@@ -1,16 +1,24 @@
-import { View, type ViewProps, StyleSheet } from 'react-native';
-import { useAppTheme } from '@/theme';
-import { radius, spacing } from '@/theme/tokens';
+import { StyleSheet, View, type ViewProps } from 'react-native';
+import { usePalette } from '@/theme';
+import { radius, size, spacing } from '@/theme/tokens';
 
-/** A flat, rounded iOS grouped surface. No Material elevation shadow. */
-export function Card({ style, ...rest }: ViewProps) {
-  const { ios } = useAppTheme();
+type Props = ViewProps & {
+  /** Translucent fill, for the one card that sits over the ambient glow. */
+  glass?: boolean;
+  /** Off for cards made of full-width rows. */
+  padded?: boolean;
+};
+
+/** Flat surface with a hairline edge. */
+export function Card({ glass = false, padded = true, style, ...rest }: Props) {
+  const p = usePalette();
   return (
     <View
       {...rest}
       style={[
         styles.card,
-        { backgroundColor: ios.palette.groupedCard },
+        padded && styles.padded,
+        { backgroundColor: glass ? p.glassFill : p.surface1, borderColor: p.glassBorder },
         style,
       ]}
     />
@@ -18,8 +26,6 @@ export function Card({ style, ...rest }: ViewProps) {
 }
 
 const styles = StyleSheet.create({
-  card: {
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-  },
+  card: { borderRadius: radius.card, borderWidth: size.border, overflow: 'hidden' },
+  padded: { padding: spacing.sm },
 });

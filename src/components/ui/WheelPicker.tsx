@@ -1,97 +1,92 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import {
   Animated,
   FlatList,
   StyleSheet,
-  Text,
   View,
+  type AccessibilityActionEvent,
   type ListRenderItemInfo,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
+import { haptic } from '@/lib/haptics';
+import { size } from '@/theme/tokens';
+import { AppText } from './Text';
 
 type Props = {
   data: string[];
   /** Index to center on first mount (the wheel is otherwise uncontrolled). */
   initialIndex: number;
   onChange: (index: number) => void;
-  itemHeight?: number;
-  /** Odd number of rows visible; the middle row is the selection. */
-  visibleCount?: number;
-  width?: number;
-  fontSize?: number;
-  /** Selected-row text color; neighbours fade toward the surface via opacity. */
-  color?: string;
-  accessibilityLabel?: string;
+  accessibilityLabel: string;
 };
+
+/** Odd number of rows visible; the middle row is the selection. */
+export const WHEEL_ROWS = 5;
+const ITEM = size.wheelRow;
 
 // Animated.FlatList is loosely typed; alias back to FlatList for prop typing.
 const AnimatedFlatList = Animated.FlatList as unknown as typeof FlatList;
 
 /**
- * Samsung-Clock-style scrolling wheel built on a snapping `FlatList`. The
- * centered row shows `color` at full strength; neighbours fade (lower opacity,
- * so they read as muted against any surface) and shrink. Native-driver friendly
+ * Clock-style scrolling wheel built on a snapping `FlatList`. The centered row
+ * is at full strength; neighbours fade and shrink. Native-driver friendly
  * (opacity + transform only). Uncontrolled: it reports the settled index via
  * `onChange`.
  */
-export function WheelPicker({
-  data,
-  initialIndex,
-  onChange,
-  itemHeight = 54,
-  visibleCount = 5,
-  width = 78,
-  fontSize = 34,
-  color = '#FFFFFF',
-  accessibilityLabel,
-}: Props) {
-  const half = Math.floor(visibleCount / 2);
-  const scrollY = useRef(new Animated.Value(initialIndex * itemHeight)).current;
-  const lastIndex = useRef(initialIndex);
+export function WheelPicker({ data, initialIndex, onChange, accessibilityLabel }: Props) {
+  const list = useRef<FlatList<string>>(null);
+  const scrollY = useRef(new Animated.Value(initialIndex * ITEM)).current;
+  const [index, setIndex] = useState(initialIndex);
 
-  const settle = (offsetY: number) => {
-    const idx = Math.max(0, Math.min(data.length - 1, Math.round(offsetY / itemHeight)));
-    if (idx !== lastIndex.current) {
-      lastIndex.current = idx;
-      onChange(idx);
-    }
+  const select = (next: number) => {
+    const clamped = Math.max(0, Math.min(data.length - 1, next));
+    if (clamped === index) return;
+    setIndex(clamped);
+    haptic('select');
+    onChange(clamped);
+  };
+
+  const settle = (e: NativeSyntheticEvent<NativeScrollEvent>) =>
+    select(Math.round(e.nativeEvent.contentOffset.y / ITEM));
+
+  // Lets TalkBack users step the wheel with volume keys or swipes.
+  const onAccessibilityAction = (e: AccessibilityActionEvent) => {
+    const next = index + (e.nativeEvent.actionName === 'increment' ? 1 : -1);
+    if (next < 0 || next >= data.length) return;
+    list.current?.scrollToOffset({ offset: next * ITEM, animated: false });
+    select(next);
   };
 
   return (
     <View
-      style={{ height: itemHeight * visibleCount, width }}
+      style={styles.wheel}
+      accessible
       accessibilityRole="adjustable"
       accessibilityLabel={accessibilityLabel}
+      accessibilityValue={{ text: data[index] }}
+      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+      onAccessibilityAction={onAccessibilityAction}
     >
       <AnimatedFlatList
+        ref={list}
         data={data}
         keyExtractor={(_, i) => String(i)}
         showsVerticalScrollIndicator={false}
-        snapToInterval={itemHeight}
+        snapToInterval={ITEM}
         decelerationRate="fast"
         bounces={false}
         initialScrollIndex={initialIndex}
-        getItemLayout={(_, index) => ({ length: itemHeight, offset: itemHeight * index, index })}
-        contentContainerStyle={{ paddingVertical: itemHeight * half }}
+        getItemLayout={(_, i) => ({ length: ITEM, offset: ITEM * i, index: i })}
+        contentContainerStyle={styles.content}
         scrollEventThrottle={16}
         onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
           useNativeDriver: true,
         })}
-        onMomentumScrollEnd={(e: NativeSyntheticEvent<NativeScrollEvent>) =>
-          settle(e.nativeEvent.contentOffset.y)
-        }
-        onScrollEndDrag={(e: NativeSyntheticEvent<NativeScrollEvent>) =>
-          settle(e.nativeEvent.contentOffset.y)
-        }
-        renderItem={({ item, index }: ListRenderItemInfo<string>) => {
-          const inputRange = [
-            (index - 2) * itemHeight,
-            (index - 1) * itemHeight,
-            index * itemHeight,
-            (index + 1) * itemHeight,
-            (index + 2) * itemHeight,
-          ];
+        onMomentumScrollEnd={settle}
+        onScrollEndDrag={settle}
+        renderItem={({ item, index: i }: ListRenderItemInfo<string>) => {
+          const inputRange = [-2, -1, 0, 1, 2].map((d) => (i + d) * ITEM);
           const opacity = scrollY.interpolate({
             inputRange,
             outputRange: [0.28, 0.55, 1, 0.55, 0.28],
@@ -103,10 +98,9 @@ export function WheelPicker({
             extrapolate: 'clamp',
           });
           return (
-            <Animated.View
-              style={[styles.item, { height: itemHeight, opacity, transform: [{ scale }] }]}
-            >
-              <Text style={[styles.text, { fontSize, color }]}>{item}</Text>
+            <Animated.View style={[styles.item, { opacity, transform: [{ scale }] }]}>
+              {/* Rows have a fixed height, so the digits cannot grow past it. */}
+              <AppText variant="display" weight="600" tabular maxFontSizeMultiplier={1.4}>{item}</AppText>
             </Animated.View>
           );
         }}
@@ -116,6 +110,7 @@ export function WheelPicker({
 }
 
 const styles = StyleSheet.create({
-  item: { alignItems: 'center', justifyContent: 'center' },
-  text: { fontWeight: '600', fontVariant: ['tabular-nums'] },
+  wheel: { height: ITEM * WHEEL_ROWS, width: size.wheelColumn },
+  content: { paddingVertical: ITEM * Math.floor(WHEEL_ROWS / 2) },
+  item: { height: ITEM, alignItems: 'center', justifyContent: 'center' },
 });

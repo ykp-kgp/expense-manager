@@ -1,9 +1,9 @@
-import { useCallback, useState } from 'react';
-import { View, StyleSheet, Pressable, RefreshControl } from 'react-native';
+import { useCallback, useState, type ReactNode } from 'react';
+import { Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { format } from 'date-fns';
-import { useReloadOnFocus } from '@/lib/hooks';
+import { useLoadState } from '@/lib/hooks';
 import { useSettings } from '@/lib/settings-context';
 import {
   listExpenses,
@@ -18,19 +18,24 @@ import { formatCurrency, monthKey } from '@/lib/format';
 import {
   AddButton,
   AppText,
+  Card,
   EmptyState,
-  Eyebrow,
+  ErrorState,
+  Label,
   LargeTitle,
   ProgressBar,
+  Reveal,
+  ROW_TEXT_INSET,
   Screen,
   Separator,
+  Skeleton,
+  SkeletonRows,
 } from '@/components/ui';
-import { useAppTheme } from '@/theme';
-import { radius, spacing } from '@/theme/tokens';
+import { usePalette } from '@/theme';
+import { size, spacing } from '@/theme/tokens';
 
 export default function Dashboard() {
-  const { ios } = useAppTheme();
-  const p = ios.palette;
+  const p = usePalette();
   const router = useRouter();
   const { settings } = useSettings();
   const [recent, setRecent] = useState<ExpenseWithRefs[]>([]);
@@ -52,108 +57,124 @@ export default function Dashboard() {
     setBudgets(b);
   }, []);
 
-  useReloadOnFocus(load);
+  const { status, reload, retry } = useLoadState(load);
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await load();
+    await reload();
     setRefreshing(false);
   };
 
+  const addExpense = () => router.push('/modal/add-expense');
   const delta = thisMonth - lastMonth;
   const deltaPct = lastMonth > 0 ? Math.round((delta / lastMonth) * 100) : null;
 
   return (
     <Screen
-      scroll
+      glow
       padded={false}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={p.secondaryLabel} />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
     >
       <LargeTitle
         title="Summary"
         subtitle={format(new Date(), 'MMMM yyyy')}
-        trailing={<AddButton onPress={() => router.push('/modal/add-expense')} />}
+        trailing={<AddButton onPress={addExpense} />}
       />
 
-      <View style={styles.body}>
-        {/* Signature: one bold number carries the screen. */}
-        <View style={[styles.hero, { backgroundColor: p.groupedCard }]}>
-          <Eyebrow>Spent this month</Eyebrow>
-          <AppText variant="largeTitle" weight="700" style={styles.heroAmount}>
-            {formatCurrency(thisMonth, settings.currency)}
-          </AppText>
-          {deltaPct != null ? (
-            <View style={styles.deltaRow}>
-              <MaterialCommunityIcons
-                name={delta >= 0 ? 'arrow-up' : 'arrow-down'}
-                size={15}
-                color={delta >= 0 ? p.negative : p.positive}
-              />
-              <AppText variant="subhead" weight="600" tone={delta >= 0 ? 'negative' : 'positive'}>
-                {Math.abs(deltaPct)}%
-              </AppText>
-              <AppText variant="subhead" tone="secondary">
-                vs last month
-              </AppText>
-            </View>
-          ) : (
-            <AppText variant="subhead" tone="secondary" style={styles.deltaRow}>
-              No spending last month to compare
-            </AppText>
-          )}
+      {status === 'loading' ? (
+        <View style={styles.body}>
+          <Card glass style={styles.hero}>
+            <Skeleton width="40%" height={spacing.sm} />
+            <Skeleton width="64%" height={spacing.lg} />
+            <Skeleton width="48%" height={spacing.sm} />
+          </Card>
+          <SkeletonRows count={5} />
         </View>
-
-        {budgets.length > 0 ? (
-          <Group title="Budgets" action="Manage" onAction={() => router.push('/settings/budgets')}>
-            <View style={[styles.card, { backgroundColor: p.groupedCard }]}>
-              {budgets.slice(0, 4).map((b, i, arr) => {
-                const over = b.spent > b.amount;
-                return (
-                  <View key={b.id} style={styles.budgetItem}>
-                    <View style={styles.budgetTop}>
-                      <AppText variant="subhead" weight="600">
-                        {b.categoryName ?? 'Overall'}
-                      </AppText>
-                      <AppText variant="subhead" tone={over ? 'negative' : 'secondary'}>
-                        {formatCurrency(b.spent, settings.currency)} / {formatCurrency(b.amount, settings.currency)}
-                      </AppText>
-                    </View>
-                    <ProgressBar
-                      ratio={b.amount > 0 ? b.spent / b.amount : 0}
-                      color={over ? p.negative : b.categoryColor ?? p.tint}
-                    />
-                    {i < arr.length - 1 ? <Separator style={styles.budgetSep} /> : null}
-                  </View>
-                );
-              })}
-            </View>
-          </Group>
-        ) : null}
-
-        <Group title="Recent" action="See All" onAction={() => router.push('/(tabs)/transactions')}>
-          <View style={[styles.card, { backgroundColor: p.groupedCard }]}>
-            {recent.length === 0 ? (
-              <EmptyState
-                icon="tray-arrow-down"
-                text="No expenses yet. Tap + to add your first one."
-                style={{ padding: spacing.xxl }}
-              />
+      ) : status === 'error' ? (
+        <View style={styles.body}>
+          <Card>
+            <ErrorState title="Could not load your summary" onRetry={retry} />
+          </Card>
+        </View>
+      ) : (
+        <Reveal style={styles.body}>
+          {/* Signature: one bold number carries the screen. */}
+          <Card glass style={styles.hero}>
+            <Label>Spent this month</Label>
+            <AppText variant="display" tabular numberOfLines={1} adjustsFontSizeToFit>
+              {formatCurrency(thisMonth, settings.currency)}
+            </AppText>
+            {deltaPct != null ? (
+              <View style={styles.deltaRow}>
+                <MaterialCommunityIcons
+                  name={delta >= 0 ? 'arrow-up' : 'arrow-down'}
+                  size={size.iconSm}
+                  color={delta >= 0 ? p.error : p.success}
+                />
+                <AppText weight="600" tabular tone={delta >= 0 ? 'error' : 'success'}>
+                  {Math.abs(deltaPct)}%
+                </AppText>
+                <AppText tone="secondary">vs last month</AppText>
+              </View>
             ) : (
-              recent.map((r, i) => (
-                <View key={r.id}>
-                  <ExpenseRow
-                    item={r}
-                    currency={settings.currency}
-                    onPress={() => router.push(`/modal/add-expense?id=${r.id}`)}
-                    showDate
-                  />
-                  {i < recent.length - 1 ? <Separator inset={64} /> : null}
-                </View>
-              ))
+              <AppText tone="secondary">No spending last month to compare</AppText>
             )}
-          </View>
-        </Group>
-      </View>
+          </Card>
+
+          {budgets.length > 0 ? (
+            <Group title="Budgets" action="Manage" onAction={() => router.push('/settings/budgets')}>
+              <Card padded={false}>
+                {budgets.slice(0, 4).map((b, i) => {
+                  const over = b.spent > b.amount;
+                  return (
+                    <View key={b.id}>
+                      {i > 0 ? <Separator inset={spacing.sm} /> : null}
+                      <View style={styles.budgetItem}>
+                        <View style={styles.budgetTop}>
+                          <AppText weight="500">{b.categoryName ?? 'Overall'}</AppText>
+                          <AppText variant="caption" tabular tone={over ? 'error' : 'secondary'}>
+                            {over ? 'Over budget: ' : ''}
+                            {formatCurrency(b.spent, settings.currency)} / {formatCurrency(b.amount, settings.currency)}
+                          </AppText>
+                        </View>
+                        <ProgressBar
+                          ratio={b.amount > 0 ? b.spent / b.amount : 0}
+                          color={b.categoryColor}
+                        />
+                      </View>
+                    </View>
+                  );
+                })}
+              </Card>
+            </Group>
+          ) : null}
+
+          <Group title="Recent" action="See All" onAction={() => router.push('/(tabs)/transactions')}>
+            <Card padded={false}>
+              {recent.length === 0 ? (
+                <EmptyState
+                  icon="tray-arrow-down"
+                  title="No expenses yet"
+                  text="Your latest spending will show up here."
+                  action={{ label: 'Add expense', onPress: addExpense }}
+                />
+              ) : (
+                recent.map((r, i) => (
+                  <View key={r.id}>
+                    {i > 0 ? <Separator inset={ROW_TEXT_INSET} /> : null}
+                    <ExpenseRow
+                      item={r}
+                      currency={settings.currency}
+                      onPress={() => router.push(`/modal/add-expense?id=${r.id}`)}
+                      showDate
+                    />
+                  </View>
+                ))
+              )}
+            </Card>
+          </Group>
+        </Reveal>
+      )}
     </Screen>
   );
 }
@@ -165,21 +186,22 @@ function Group({
   children,
 }: {
   title: string;
-  action?: string;
-  onAction?: () => void;
-  children: React.ReactNode;
+  action: string;
+  onAction: () => void;
+  children: ReactNode;
 }) {
   return (
-    <View style={styles.group}>
+    <View>
       <View style={styles.groupHeader}>
-        <Eyebrow>{title}</Eyebrow>
-        {action ? (
-          <Pressable onPress={onAction} hitSlop={8}>
-            <AppText variant="subhead" tone="tint">
-              {action}
-            </AppText>
-          </Pressable>
-        ) : null}
+        <AppText variant="heading" accessibilityRole="header" style={styles.groupTitle}>{title}</AppText>
+        <Pressable
+          onPress={onAction}
+          accessibilityRole="button"
+          accessibilityLabel={`${action}, ${title}`}
+          style={({ pressed }) => [styles.groupAction, pressed && styles.pressed]}
+        >
+          <AppText weight="500" tone="accent">{action}</AppText>
+        </Pressable>
       </View>
       {children}
     </View>
@@ -187,25 +209,21 @@ function Group({
 }
 
 const styles = StyleSheet.create({
-  body: { paddingHorizontal: spacing.lg, gap: spacing.xxl, paddingTop: spacing.sm },
+  body: { paddingHorizontal: spacing.sm, gap: spacing.md },
+  hero: { padding: spacing.md, gap: spacing.xs },
+  deltaRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.micro },
 
-  hero: {
-    borderRadius: radius.xl,
-    padding: spacing.xl,
-  },
-  heroAmount: { marginTop: spacing.xs, marginBottom: spacing.sm },
-  deltaRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  groupHeader: { flexDirection: 'row', alignItems: 'center' },
+  groupTitle: { flex: 1 },
+  groupAction: { minHeight: size.touch, minWidth: size.touch, justifyContent: 'center', alignItems: 'flex-end' },
+  pressed: { opacity: 0.6 },
 
-  group: { gap: spacing.sm },
-  groupHeader: {
+  budgetItem: { padding: spacing.sm, gap: spacing.xs },
+  budgetTop: {
     flexDirection: 'row',
-    alignItems: 'center',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
-    paddingHorizontal: spacing.xs,
+    alignItems: 'center',
+    columnGap: spacing.xs,
   },
-
-  card: { borderRadius: radius.lg, overflow: 'hidden' },
-  budgetItem: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md, gap: spacing.sm },
-  budgetTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  budgetSep: { marginTop: spacing.md, marginHorizontal: -spacing.lg },
 });

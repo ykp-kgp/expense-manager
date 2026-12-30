@@ -1,8 +1,18 @@
 import { Text as RNText, type TextProps } from 'react-native';
-import { useAppTheme } from '@/theme';
-import { typography, type TypeVariant } from '@/theme/tokens';
+import { usePalette } from '@/theme';
+import { typography, type Palette, type TypeVariant } from '@/theme/tokens';
 
-type Tone = 'primary' | 'secondary' | 'tertiary' | 'tint' | 'positive' | 'negative';
+type Tone = 'primary' | 'secondary' | 'tertiary' | 'accent' | 'success' | 'warning' | 'error';
+
+const TONE: Record<Tone, keyof Palette> = {
+  primary: 'text',
+  secondary: 'textSecondary',
+  tertiary: 'textTertiary',
+  accent: 'accentText',
+  success: 'success',
+  warning: 'warning',
+  error: 'error',
+};
 
 type AppTextProps = TextProps & {
   variant?: TypeVariant;
@@ -10,6 +20,9 @@ type AppTextProps = TextProps & {
   /** Explicit color overrides `tone`. */
   color?: string;
   weight?: '400' | '500' | '600' | '700';
+  /** Fixed-width digits, so amounts and timers don't jitter. */
+  tabular?: boolean;
+  center?: boolean;
 };
 
 export function AppText({
@@ -17,26 +30,21 @@ export function AppText({
   tone = 'primary',
   color,
   weight,
+  tabular,
+  center,
   style,
   ...rest
 }: AppTextProps) {
-  const { ios } = useAppTheme();
-  const p = ios.palette;
-  const toneColor: Record<Tone, string> = {
-    primary: p.label,
-    secondary: p.secondaryLabel,
-    tertiary: p.tertiaryLabel,
-    tint: p.tint,
-    positive: p.positive,
-    negative: p.negative,
-  };
+  const p = usePalette();
   return (
     <RNText
       {...rest}
       style={[
         typography[variant],
-        { color: color ?? toneColor[tone] },
+        { color: color ?? p[TONE[tone]] },
         weight ? { fontWeight: weight } : null,
+        tabular ? { fontVariant: ['tabular-nums'] } : null,
+        center ? { textAlign: 'center' } : null,
         style,
       ]}
     />

@@ -1,9 +1,10 @@
-import { Alert } from 'react-native';
+import { showConfirm } from './dialog';
 
 /** Ask before a permanent delete. */
 export function confirmDelete(title: string, onConfirm: () => void) {
-  Alert.alert(title, 'This cannot be undone.', [
-    { text: 'Cancel', style: 'cancel' },
-    { text: 'Delete', style: 'destructive', onPress: onConfirm },
-  ]);
+  showConfirm(title, 'This cannot be undone.', {
+    label: 'Delete',
+    destructive: true,
+    onPress: onConfirm,
+  });
 }

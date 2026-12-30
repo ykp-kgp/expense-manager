@@ -1,27 +1,16 @@
-import { Children, isValidElement, cloneElement, type ReactNode } from 'react';
-import {
-  View,
-  Pressable,
-  StyleSheet,
-  type ViewStyle,
-  type StyleProp,
-} from 'react-native';
+import { Children, cloneElement, isValidElement, type ReactNode } from 'react';
+import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { useAppTheme } from '@/theme';
-import { radius, spacing } from '@/theme/tokens';
+import { haptic } from '@/lib/haptics';
+import { usePalette } from '@/theme';
+import { size, spacing } from '@/theme/tokens';
 import { AppText } from './Text';
-import { Eyebrow, ICON_TILE_SIZE, IconTile } from './Primitives';
+import { Card } from './Card';
+import { IconTile, Label, ROW_TEXT_INSET, Separator } from './Primitives';
+import { ToggleMark } from './Toggle';
 import type { IconName } from './icons';
 
-const ROW_MIN_HEIGHT = 44;
-const CONTENT_INSET = spacing.lg; // 16
-const ICON_CONTENT_INSET = CONTENT_INSET + ICON_TILE_SIZE + spacing.md; // text start past an icon
-
-/**
- * iOS grouped, inset list section: an optional uppercase header, a rounded
- * card holding rows separated by inset hairlines, and an optional footer.
- * (`color.md › Platform considerations`, grouped background hierarchy.)
- */
+/** Card of rows split by hairlines, with an optional header and footer. */
 export function Section({
   header,
   footer,
@@ -33,23 +22,15 @@ export function Section({
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
 }) {
-  const { ios } = useAppTheme();
   const items = Children.toArray(children).filter((c) => isValidElement<{ isLast?: boolean }>(c));
-
   return (
     <View style={[styles.section, style]}>
-      {header ? (
-        <Eyebrow style={styles.header}>{header}</Eyebrow>
-      ) : null}
-      <View style={[styles.card, { backgroundColor: ios.palette.groupedCard }]}>
-        {items.map((child, i) =>
-          cloneElement(child, { isLast: i === items.length - 1, key: i })
-        )}
-      </View>
+      {header ? <Label style={styles.caption}>{header}</Label> : null}
+      <Card padded={false}>
+        {items.map((child, i) => cloneElement(child, { isLast: i === items.length - 1, key: i }))}
+      </Card>
       {footer ? (
-        <AppText variant="footnote" tone="secondary" style={styles.footer}>
-          {footer}
-        </AppText>
+        <AppText variant="caption" tone="secondary" style={styles.caption}>{footer}</AppText>
       ) : null}
     </View>
   );
@@ -60,9 +41,13 @@ type RowProps = {
   subtitle?: string;
   value?: string;
   icon?: IconName;
-  iconBackground?: string;
-  accessory?: 'chevron' | 'none' | ReactNode;
+  /** Tints the icon tile; rows are neutral without it. */
+  iconColor?: string;
   onPress?: () => void;
+  /** Turns the whole row into a switch. */
+  toggle?: { value: boolean; onValueChange: (value: boolean) => void };
+  /** Chevron for rows that open something. On by default when pressable. */
+  chevron?: boolean;
   disabled?: boolean;
   /** Injected by `Section`. */
   isLast?: boolean;
@@ -73,86 +58,64 @@ export function Row({
   subtitle,
   value,
   icon,
-  iconBackground,
-  accessory = 'none',
+  iconColor,
   onPress,
-  disabled,
+  toggle,
+  chevron = !!onPress,
+  disabled = false,
   isLast,
 }: RowProps) {
-  const { ios } = useAppTheme();
-  const p = ios.palette;
-  const inset = icon ? ICON_CONTENT_INSET : CONTENT_INSET;
-
-  const content = (
-    <View style={styles.rowInner}>
-      {icon ? (
-        <IconTile icon={icon} background={iconBackground ?? p.tint} />
-      ) : null}
-      <View style={styles.rowText}>
-        <AppText variant="body" color={disabled ? p.tertiaryLabel : p.label} numberOfLines={1}>
-          {title}
-        </AppText>
-        {subtitle ? (
-          <AppText variant="footnote" tone="secondary" numberOfLines={1}>
-            {subtitle}
-          </AppText>
-        ) : null}
-      </View>
-      {value ? (
-        <AppText variant="body" tone="secondary" numberOfLines={1} style={styles.value}>
-          {value}
-        </AppText>
-      ) : null}
-      {accessory === 'chevron' ? (
-        <MaterialCommunityIcons name="chevron-right" size={20} color={p.tertiaryLabel} />
-      ) : null}
-      {accessory !== 'chevron' && accessory !== 'none' ? accessory : null}
-    </View>
-  );
+  const p = usePalette();
+  const press = toggle
+    ? () => {
+        haptic('select');
+        toggle.onValueChange(!toggle.value);
+      }
+    : onPress;
 
   return (
     <View>
       <Pressable
-        onPress={onPress}
-        disabled={disabled || !onPress}
-        android_ripple={onPress ? { color: p.fill } : undefined}
+        onPress={press}
+        disabled={disabled || !press}
+        accessibilityRole={toggle ? 'switch' : press ? 'button' : undefined}
+        accessibilityState={{ disabled, ...(toggle ? { checked: toggle.value } : null) }}
         style={({ pressed }) => [
           styles.row,
-          pressed && onPress ? { backgroundColor: p.fill } : null,
+          pressed && { backgroundColor: p.fillPressed },
+          disabled && styles.disabled,
         ]}
       >
-        {content}
+        {icon ? <IconTile icon={icon} color={iconColor} /> : null}
+        <View style={styles.text}>
+          <AppText weight="500">{title}</AppText>
+          {subtitle ? <AppText variant="caption" tone="secondary">{subtitle}</AppText> : null}
+        </View>
+        {value ? (
+          <AppText tone="secondary" tabular numberOfLines={1} style={styles.value}>{value}</AppText>
+        ) : null}
+        {toggle ? <ToggleMark value={toggle.value} /> : null}
+        {chevron ? (
+          <MaterialCommunityIcons name="chevron-right" size={size.icon} color={p.textTertiary} />
+        ) : null}
       </Pressable>
-      {!isLast ? (
-        <View style={[styles.separator, { left: inset, backgroundColor: p.separator }]} />
-      ) : null}
+      {isLast ? null : <Separator inset={icon ? ROW_TEXT_INSET : spacing.sm} />}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  section: { marginBottom: spacing.xxl },
-  header: {
-    marginLeft: CONTENT_INSET + spacing.xs,
-    marginBottom: spacing.sm,
-  },
-  footer: {
-    marginLeft: CONTENT_INSET + spacing.xs,
-    marginRight: CONTENT_INSET,
-    marginTop: spacing.sm,
-  },
-  card: {
-    borderRadius: radius.lg,
-    overflow: 'hidden',
-  },
+  section: { gap: spacing.xs },
+  caption: { marginHorizontal: spacing.sm },
   row: {
-    minHeight: ROW_MIN_HEIGHT,
-    justifyContent: 'center',
-    paddingHorizontal: CONTENT_INSET,
-    paddingVertical: spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    minHeight: size.touch + spacing.sm,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
   },
-  rowInner: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  rowText: { flex: 1, gap: 1 },
-  value: { maxWidth: '55%', textAlign: 'right' },
-  separator: { position: 'absolute', bottom: 0, right: 0, height: StyleSheet.hairlineWidth },
+  disabled: { opacity: 0.4 },
+  text: { flex: 1 },
+  value: { maxWidth: '40%', textAlign: 'right' },
 });

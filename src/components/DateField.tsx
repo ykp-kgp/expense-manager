@@ -1,39 +1,39 @@
 import { useState } from 'react';
-import { Platform, Pressable, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { parseISO } from 'date-fns';
-import { AppText } from '@/components/ui';
+import { AppText, Label, PressableScale } from '@/components/ui';
 import { formatDate, toISODate } from '@/lib/format';
-import { useAppTheme } from '@/theme';
-import { radius, spacing } from '@/theme/tokens';
+import { usePalette } from '@/theme';
+import { radius, size, spacing } from '@/theme/tokens';
 
-/** Row showing a "yyyy-MM-dd" date that opens the native date picker. */
+/** Field showing a "yyyy-MM-dd" date that opens the native date picker. */
 export function DateField({
   label,
   value,
   onChange,
   maximumDate,
-  style,
 }: {
   label: string;
   value: string;
   onChange: (iso: string) => void;
   maximumDate?: Date;
-  style?: StyleProp<ViewStyle>;
 }) {
-  const p = useAppTheme().ios.palette;
+  const p = usePalette();
   const [open, setOpen] = useState(false);
   return (
-    <>
-      <Pressable
+    <View style={styles.wrap}>
+      <Label>{label}</Label>
+      <PressableScale
         onPress={() => setOpen(true)}
-        style={[styles.row, { backgroundColor: p.groupedCard }, style]}
+        accessibilityLabel={`${label}, ${formatDate(value)}`}
+        accessibilityHint="Opens the date picker"
+        style={[styles.field, { backgroundColor: p.fill, borderColor: p.glassBorder }]}
       >
-        <MaterialCommunityIcons name="calendar" size={20} color={p.tint} />
-        <AppText variant="body" style={{ flex: 1 }}>{label}</AppText>
-        <AppText variant="body" tone="secondary">{formatDate(value)}</AppText>
-      </Pressable>
+        <AppText tabular style={styles.value}>{formatDate(value)}</AppText>
+        <MaterialCommunityIcons name="calendar" size={size.icon} color={p.textSecondary} />
+      </PressableScale>
       {open ? (
         <DateTimePicker
           value={parseISO(value)}
@@ -45,17 +45,20 @@ export function DateField({
           }}
         />
       ) : null}
-    </>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  row: {
+  wrap: { gap: spacing.xs },
+  field: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    minHeight: 50,
-    borderRadius: radius.md,
+    gap: spacing.xs,
+    minHeight: size.touch,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radius.control,
+    borderWidth: size.border,
   },
+  value: { flex: 1 },
 });

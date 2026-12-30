@@ -20,104 +20,94 @@ import {
   darkPalette,
   lightPalette,
   radius,
-  spacing,
   typography,
-  type IOSTokens,
+  type Palette,
   type TypeVariant,
 } from '@/theme/tokens';
 
-/** Paper theme extended with our iOS design tokens. */
-export type AppTheme = MD3Theme & { ios: IOSTokens };
+/** Paper theme that also carries our own palette. */
+type AppTheme = MD3Theme & { palette: Palette };
 
-type FontWeight = (typeof typography)[TypeVariant]['fontWeight'];
+const font = (variant: TypeVariant) => ({ ...typography[variant], fontFamily: 'System' });
 
-const system = (style: (typeof typography)[TypeVariant], fontWeight: FontWeight = style.fontWeight) => ({
-  ...style,
-  fontFamily: 'System',
-  fontWeight,
-});
-
-// Map the iOS type scale onto Paper's MD3 font slots so built-in Paper
-// components (Button, Dialog, List, TextInput) inherit iOS metrics.
-const fontConfig = configureFonts({
+// Paper's 15 font slots collapse onto our four sizes.
+const fonts = configureFonts({
   config: {
-    displayLarge: system(typography.largeTitle),
-    displayMedium: system(typography.title1),
-    displaySmall: system(typography.title1),
-    headlineLarge: system(typography.title1),
-    headlineMedium: system(typography.title2),
-    headlineSmall: system(typography.title3),
-    titleLarge: system(typography.title3),
-    titleMedium: system(typography.headline),
-    titleSmall: system(typography.subhead, '600'),
-    bodyLarge: system(typography.body),
-    bodyMedium: system(typography.callout),
-    bodySmall: system(typography.footnote),
-    labelLarge: system(typography.headline),
-    labelMedium: system(typography.footnote, '600'),
-    labelSmall: system(typography.caption1, '600'),
+    displayLarge: font('display'),
+    displayMedium: font('display'),
+    displaySmall: font('display'),
+    headlineLarge: font('display'),
+    headlineMedium: font('display'),
+    headlineSmall: font('heading'),
+    titleLarge: font('heading'),
+    titleMedium: font('body'),
+    titleSmall: font('body'),
+    bodyLarge: font('body'),
+    bodyMedium: font('body'),
+    bodySmall: font('caption'),
+    labelLarge: font('body'),
+    labelMedium: font('caption'),
+    labelSmall: font('caption'),
   },
 });
 
 function buildPaperTheme(isDark: boolean): AppTheme {
-  const palette = isDark ? darkPalette : lightPalette;
+  const p = isDark ? darkPalette : lightPalette;
   const base = isDark ? MD3DarkTheme : MD3LightTheme;
-  // Flatten MD3 elevation surfaces — iOS grouped UI is flat, not shadowed.
-  const flatSurface = palette.groupedCard;
-
   return {
     ...base,
-    roundness: radius.md,
-    fonts: fontConfig,
+    roundness: radius.control,
+    fonts,
     colors: {
       ...base.colors,
-      primary: palette.tint,
-      onPrimary: palette.onTint,
-      primaryContainer: palette.selection,
-      onPrimaryContainer: palette.tint,
-      secondary: palette.tint,
-      onSecondary: palette.onTint,
-      secondaryContainer: palette.selection,
-      onSecondaryContainer: palette.label,
-      background: palette.background,
-      onBackground: palette.label,
-      surface: palette.groupedCard,
-      onSurface: palette.label,
-      surfaceVariant: palette.background,
-      onSurfaceVariant: palette.secondaryLabel,
-      surfaceDisabled: palette.fill,
-      outline: palette.separator,
-      outlineVariant: palette.separator,
-      error: palette.negative,
-      onError: palette.onTint,
+      primary: p.accentText,
+      onPrimary: isDark ? p.background : p.onAccent,
+      primaryContainer: p.accentSoft,
+      onPrimaryContainer: p.accentText,
+      secondary: p.accentText,
+      onSecondary: isDark ? p.background : p.onAccent,
+      secondaryContainer: p.accentSoft,
+      onSecondaryContainer: p.text,
+      background: p.background,
+      onBackground: p.text,
+      surface: p.surface1,
+      onSurface: p.text,
+      surfaceVariant: p.surface2,
+      onSurfaceVariant: p.textSecondary,
+      surfaceDisabled: p.fill,
+      onSurfaceDisabled: p.textTertiary,
+      outline: p.glassBorder,
+      outlineVariant: p.separator,
+      error: p.error,
+      backdrop: p.scrim,
       elevation: {
         level0: 'transparent',
-        level1: flatSurface,
-        level2: flatSurface,
-        level3: flatSurface,
-        level4: flatSurface,
-        level5: flatSurface,
+        level1: p.surface1,
+        level2: p.surface2,
+        level3: p.elevatedSurface,
+        level4: p.elevatedSurface,
+        level5: p.elevatedSurface,
       },
     },
-    ios: { palette, typography, spacing, radius, isDark },
+    palette: p,
   };
 }
 
 /** Navigation theme sharing the same semantic colors. */
 function buildNavTheme(isDark: boolean) {
-  const palette = isDark ? darkPalette : lightPalette;
+  const p = isDark ? darkPalette : lightPalette;
   const base = isDark ? NavigationDarkTheme : NavigationDefaultTheme;
   return {
     ...base,
     dark: isDark,
     colors: {
       ...base.colors,
-      primary: palette.tint,
-      background: palette.background,
-      card: palette.groupedCard,
-      text: palette.label,
-      border: palette.separator,
-      notification: palette.negative,
+      primary: p.accentText,
+      background: p.background,
+      card: p.background,
+      text: p.text,
+      border: p.separator,
+      notification: p.error,
     },
   };
 }
@@ -139,7 +129,11 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
   );
 }
 
-/** Typed access to Paper colors plus our iOS tokens. */
-export function useAppTheme(): AppTheme {
-  return useTheme<AppTheme>();
+/** Semantic colors for the active appearance. */
+export function usePalette(): Palette {
+  return useTheme<AppTheme>().palette;
+}
+
+export function useIsDark(): boolean {
+  return useTheme<AppTheme>().dark;
 }

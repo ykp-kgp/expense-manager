@@ -1,9 +1,11 @@
-import { View, TextInput, Pressable, StyleSheet } from 'react-native';
+import { useState } from 'react';
+import { StyleSheet, TextInput, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { useAppTheme } from '@/theme';
-import { radius, spacing, typography } from '@/theme/tokens';
+import { usePalette } from '@/theme';
+import { radius, size, spacing, typography } from '@/theme/tokens';
+import { IconButton } from './Button';
 
-/** iOS search field: rounded fill, leading magnifier, inline clear button. */
+/** Search input with a leading magnifier and an inline clear button. */
 export function SearchField({
   value,
   onChangeText,
@@ -13,24 +15,33 @@ export function SearchField({
   onChangeText: (v: string) => void;
   placeholder?: string;
 }) {
-  const { ios } = useAppTheme();
-  const p = ios.palette;
+  const p = usePalette();
+  const [focused, setFocused] = useState(false);
   return (
-    <View style={[styles.wrap, { backgroundColor: p.fill }]}>
-      <MaterialCommunityIcons name="magnify" size={18} color={p.secondaryLabel} />
+    <View
+      style={[styles.wrap, { backgroundColor: p.fill, borderColor: focused ? p.accentText : p.glassBorder }]}
+    >
+      <MaterialCommunityIcons name="magnify" size={size.icon} color={p.textSecondary} />
       <TextInput
         value={value}
         onChangeText={onChangeText}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         placeholder={placeholder}
-        placeholderTextColor={p.secondaryLabel}
-        style={[styles.input, { color: p.label }]}
-        clearButtonMode="while-editing"
+        accessibilityLabel={placeholder}
+        placeholderTextColor={p.textSecondary}
+        selectionColor={p.accentText}
+        cursorColor={p.accentText}
+        style={[styles.input, { color: p.text }]}
         returnKeyType="search"
       />
       {value.length > 0 ? (
-        <Pressable onPress={() => onChangeText('')} hitSlop={8}>
-          <MaterialCommunityIcons name="close-circle" size={17} color={p.tertiaryLabel} />
-        </Pressable>
+        <IconButton
+          icon="close-circle"
+          label="Clear search"
+          color={p.textSecondary}
+          onPress={() => onChangeText('')}
+        />
       ) : null}
     </View>
   );
@@ -40,15 +51,17 @@ const styles = StyleSheet.create({
   wrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-    height: 36,
+    gap: spacing.xs,
+    minHeight: size.touch,
+    paddingLeft: spacing.sm,
+    borderRadius: radius.control,
+    borderWidth: size.border,
   },
   input: {
     flex: 1,
+    minHeight: size.touch,
+    padding: 0,
     fontSize: typography.body.fontSize,
     letterSpacing: typography.body.letterSpacing,
-    padding: 0,
   },
 });

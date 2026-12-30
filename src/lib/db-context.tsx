@@ -5,6 +5,9 @@ import type { Category, PaymentMethod } from '@/db/schema';
 
 type Ctx = {
   ready: boolean;
+  /** The database could not be opened; `retry` tries again. */
+  error: boolean;
+  retry: () => void;
   categories: Category[];
   paymentMethods: PaymentMethod[];
   refresh: () => Promise<void>;
@@ -19,6 +22,8 @@ export function DbProvider({ children }: { children: ReactNode }) {
   const [categories, setCategories] = useState<Category[]>([]);
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
   const [version, setVersion] = useState(0);
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   const bump = useCallback(() => setVersion((v) => v + 1), []);
 
@@ -31,20 +36,31 @@ export function DbProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let mounted = true;
     (async () => {
-      await initDb();
-      if (!mounted) return;
-      await refresh();
-      setReady(true);
+      try {
+        await initDb();
+        if (!mounted) return;
+        await refresh();
+        setReady(true);
+      } catch {
+        if (mounted) setError(true);
+      }
     })();
     return () => {
       mounted = false;
     };
+  }, [attempt]);
+
+  const retry = useCallback(() => {
+    setError(false);
+    setAttempt((n) => n + 1);
   }, []);
 
   return (
     <DbContext.Provider
       value={{
         ready,
+        error,
+        retry,
         categories,
         paymentMethods,
         refresh,

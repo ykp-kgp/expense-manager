@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { View, StyleSheet } from 'react-native';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { AppMark } from '@/components/AppMark';
 import { PinKeypad } from '@/components/PinKeypad';
 import { PinDots } from '@/components/PinDots';
-import { AppText } from '@/components/ui';
-import { useAppTheme } from '@/theme';
-import { spacing } from '@/theme/tokens';
+import { AmbientGlow, AppText } from '@/components/ui';
+import { usePalette } from '@/theme';
+import { spacing, typography } from '@/theme/tokens';
 import { useAuth } from '@/lib/auth-context';
 import { pad2, plural } from '@/lib/format';
 import {
@@ -32,8 +32,7 @@ function formatCountdown(ms: number): string {
 }
 
 export default function Lock() {
-  const { ios } = useAppTheme();
-  const p = ios.palette;
+  const p = usePalette();
   const { markUnlocked } = useAuth();
   const [pin, setPin] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -160,18 +159,17 @@ export default function Lock() {
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: p.background }]}>
-      <View style={styles.content}>
+      <AmbientGlow />
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.top}>
-          <View style={[styles.badge, { backgroundColor: p.tint }]}>
-            <MaterialCommunityIcons name="lock" size={26} color={p.onTint} />
-          </View>
-          <AppText variant="title3" weight="600" style={styles.title}>
+          <AppMark icon="lock" />
+          <AppText variant="heading" center accessibilityRole="header">
             Enter Passcode
           </AppText>
           <PinDots length={maxLen} filled={pin.length} error={!!error} />
-          <View style={styles.statusWrap}>
+          <View style={styles.statusWrap} accessibilityLiveRegion="polite">
             {statusText ? (
-              <AppText variant="footnote" tone="negative" style={styles.status}>
+              <AppText tone="error" center tabular>
                 {statusText}
               </AppText>
             ) : null}
@@ -184,24 +182,21 @@ export default function Lock() {
           showBiometric={bio && !locked}
           disabled={locked}
         />
-      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  content: { flex: 1, justifyContent: 'center', paddingHorizontal: spacing.xxl, gap: spacing.xl },
-  top: { alignItems: 'center' },
-  badge: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    alignItems: 'center',
+  content: {
+    flexGrow: 1,
     justifyContent: 'center',
-    marginBottom: spacing.lg,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    gap: spacing.md,
   },
-  title: { textAlign: 'center' },
-  statusWrap: { minHeight: 20, justifyContent: 'center' },
-  status: { textAlign: 'center' },
+  top: { alignItems: 'center', gap: spacing.sm },
+  // Reserves one line so the keypad doesn't jump when a message appears.
+  statusWrap: { minHeight: typography.body.lineHeight, justifyContent: 'center' },
 });

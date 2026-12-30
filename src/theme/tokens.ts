@@ -1,121 +1,202 @@
 import type { TextStyle } from 'react-native';
 
 /**
- * Apple-inspired design tokens.
+ * Design tokens. Screens and components take every color, distance, radius and
+ * type size from here; none of them hardcode their own.
  *
- * Grounded in Apple's Human Interface Guidelines:
- * - Color: iOS semantic "grouped" background hierarchy and label colors
- *   (`color.md › Platform considerations`). Values are hand-tuned for WCAG
- *   contrast since HIG ships these as dynamic system colors, not fixed hexes.
- * - Typography: the iOS Dynamic Type scale at the Large (default) size
- *   (`typography.md › Specifications`).
+ * Translucent colors are written as #RRGGBBAA so `tests/contrast.test.mjs` can
+ * composite them and check every text/surface pair for WCAG AA.
  */
 
 export type Palette = {
-  /** Grouped table background — the base of every screen. */
+  /** Screen canvas. */
   background: string;
-  /** Cards and grouped rows that sit on `background`. */
-  groupedCard: string;
-  /** Plain surface for modals/sheets. */
-  surface: string;
-  /** Translucent control fill (segmented controls, chips). */
-  fill: string;
-  /** Selected-row tint. */
-  selection: string;
+  /** Cards and grouped rows. */
+  surface1: string;
+  /** Wells and raised segments on top of `surface1`. */
+  surface2: string;
+  /** Dialogs and sheets. */
+  elevatedSurface: string;
 
-  /** Primary text. */
-  label: string;
-  /** Secondary text — meets 4.5:1 on its background. */
-  secondaryLabel: string;
-  /** Decorative only (chevrons, placeholders) — not for essential text. */
-  tertiaryLabel: string;
-  /** Hairline separators. */
+  /** Translucent card fill, used over the ambient glow. */
+  glassFill: string;
+  /** Tab bar fill over live blur (API 31+). */
+  navFill: string;
+  /** Tab bar fill where blur is unavailable. */
+  navFillSolid: string;
+  /** Hairline edge on cards, sheets and bars. */
+  glassBorder: string;
+  /** Hairline between rows. */
   separator: string;
 
-  /** Accent / interactive (systemBlue). */
-  tint: string;
-  /** Text/icon drawn on top of `tint`. */
-  onTint: string;
-  /** Positive movement (spending down / under budget) — paired with a glyph. */
-  positive: string;
-  /** Negative movement (spending up / over budget) — paired with a glyph. */
-  negative: string;
-  /** Warning. */
+  /** Resting fill for chips, tracks and secondary controls. */
+  fill: string;
+  /** Fill while a row or control is pressed. */
+  fillPressed: string;
+
+  text: string;
+  textSecondary: string;
+  /** Decorative or disabled only: chevrons, inactive bars, placeholders. */
+  textTertiary: string;
+
+  /** Fill of primary controls. */
+  accent: string;
+  onAccent: string;
+  /** Accent used as text or icon on a surface. */
+  accentText: string;
+  /** Pale accent wash behind selected items. */
+  accentSoft: string;
+
+  success: string;
   warning: string;
-  /** Vivid "on" color for toggles (iOS switch green). */
-  toggleOn: string;
+  error: string;
+  /** Pale error wash behind destructive actions. */
+  errorSoft: string;
+
+  /** Dims the app behind dialogs and sheets. */
+  scrim: string;
+  /** Peak color of the ambient radial glow. */
+  glow: string;
+  /** `background` at zero alpha, for edge fades. */
+  backgroundClear: string;
+  /** Near-black behind the full-screen receipt viewer. */
+  mediaBackdrop: string;
+  /** Label plate on top of a photo. */
+  mediaPlate: string;
+  onMedia: string;
+  /** Soft shadow under floating elements (`boxShadow`). */
+  shadow: string;
 };
 
-// Contrast figures are against the surface the color sits on.
 export const lightPalette: Palette = {
-  background: '#F2F2F7',
-  groupedCard: '#FFFFFF',
-  surface: '#FFFFFF',
-  fill: 'rgba(118,118,128,0.12)',
-  selection: 'rgba(0,122,255,0.10)',
+  background: '#F5F5F7',
+  surface1: '#FFFFFF',
+  surface2: '#EDEDF0',
+  elevatedSurface: '#FFFFFF',
 
-  label: '#000000', // 21:1 on #FFF
-  secondaryLabel: '#6D6D72', // 4.8:1 on #FFF
-  tertiaryLabel: '#B8B8BE',
-  separator: '#C6C6C8',
+  glassFill: '#FFFFFFCC',
+  navFill: '#FFFFFFCC',
+  navFillSolid: '#FFFFFFF5',
+  glassBorder: '#0B0B0D14',
+  separator: '#0B0B0D1A',
 
-  tint: '#007AFF', // 4.0:1 on #FFF — used for ≥17pt / bold control text
-  onTint: '#FFFFFF',
-  positive: '#248A3D', // 4.0:1 on #FFF (bold)
-  negative: '#D70015', // 4.9:1 on #FFF
-  warning: '#B25000',
-  toggleOn: '#34C759',
+  fill: '#0B0B0D0D',
+  fillPressed: '#0B0B0D1A',
+
+  text: '#0B0B0D',
+  textSecondary: '#5C5C66',
+  textTertiary: '#85858F',
+
+  accent: '#1450D8',
+  onAccent: '#FFFFFF',
+  accentText: '#1450D8',
+  accentSoft: '#1450D814',
+
+  success: '#12703F',
+  warning: '#8A5200',
+  error: '#C0211B',
+  errorSoft: '#C0211B14',
+
+  scrim: '#0B0B0D80',
+  glow: '#1450D81A',
+  backgroundClear: '#F5F5F700',
+  mediaBackdrop: '#000000EB',
+  mediaPlate: '#000000B3',
+  onMedia: '#FFFFFF',
+  shadow: '0px 8px 24px #0B0B0D1F',
 };
 
 export const darkPalette: Palette = {
-  background: '#000000',
-  groupedCard: '#1C1C1E',
-  surface: '#1C1C1E',
-  fill: 'rgba(118,118,128,0.24)',
-  selection: 'rgba(10,132,255,0.22)',
+  background: '#0A0A0B',
+  surface1: '#131316',
+  surface2: '#1B1B1F',
+  elevatedSurface: '#232328',
 
-  label: '#FFFFFF', // 21:1 on #1C1C1E
-  secondaryLabel: '#AEAEB2', // 7.3:1 on #1C1C1E
-  tertiaryLabel: '#6C6C70',
-  separator: '#38383A',
+  glassFill: '#FFFFFF14',
+  navFill: '#1B1B1FCC',
+  navFillSolid: '#1B1B1FF5',
+  glassBorder: '#FFFFFF1F',
+  separator: '#FFFFFF1A',
 
-  tint: '#0A84FF',
-  onTint: '#FFFFFF',
-  positive: '#30D158',
-  negative: '#FF453A',
-  warning: '#FF9F0A',
-  toggleOn: '#30D158',
+  fill: '#FFFFFF14',
+  fillPressed: '#FFFFFF1F',
+
+  text: '#F5F5F7',
+  textSecondary: '#ADADB5',
+  textTertiary: '#777781',
+
+  accent: '#2F62E8',
+  onAccent: '#FFFFFF',
+  accentText: '#7FA6FF',
+  accentSoft: '#2F62E833',
+
+  success: '#3DD68C',
+  warning: '#F5B544',
+  error: '#FF7A72',
+  errorSoft: '#FF7A7224',
+
+  scrim: '#000000A3',
+  glow: '#2F62E81F',
+  backgroundClear: '#0A0A0B00',
+  mediaBackdrop: '#000000EB',
+  mediaPlate: '#000000B3',
+  onMedia: '#FFFFFF',
+  shadow: '0px 8px 24px #00000066',
 };
 
-export type TypeStyle = Required<
+type TypeStyle = Required<
   Pick<TextStyle, 'fontSize' | 'lineHeight' | 'fontWeight' | 'letterSpacing'>
 >;
 
-// iOS Dynamic Type — Large (default). `typography.md › iOS, iPadOS Dynamic Type sizes`.
+/** The only four text sizes in the app. Weight and color carry the rest. */
 export const typography = {
-  largeTitle: { fontSize: 34, lineHeight: 41, fontWeight: '700', letterSpacing: 0.37 },
-  title1: { fontSize: 28, lineHeight: 34, fontWeight: '700', letterSpacing: 0.36 },
-  title2: { fontSize: 22, lineHeight: 28, fontWeight: '700', letterSpacing: -0.26 },
-  title3: { fontSize: 20, lineHeight: 25, fontWeight: '600', letterSpacing: -0.45 },
-  headline: { fontSize: 17, lineHeight: 22, fontWeight: '600', letterSpacing: -0.43 },
-  body: { fontSize: 17, lineHeight: 22, fontWeight: '400', letterSpacing: -0.43 },
-  callout: { fontSize: 16, lineHeight: 21, fontWeight: '400', letterSpacing: -0.31 },
-  subhead: { fontSize: 15, lineHeight: 20, fontWeight: '400', letterSpacing: -0.23 },
-  footnote: { fontSize: 13, lineHeight: 18, fontWeight: '400', letterSpacing: -0.08 },
-  caption1: { fontSize: 12, lineHeight: 16, fontWeight: '400', letterSpacing: 0 },
-  caption2: { fontSize: 11, lineHeight: 13, fontWeight: '400', letterSpacing: 0.06 },
+  display: { fontSize: 28, lineHeight: 34, fontWeight: '700', letterSpacing: -0.5 },
+  heading: { fontSize: 20, lineHeight: 26, fontWeight: '600', letterSpacing: -0.2 },
+  body: { fontSize: 16, lineHeight: 24, fontWeight: '400', letterSpacing: 0 },
+  caption: { fontSize: 12, lineHeight: 16, fontWeight: '500', letterSpacing: 0.2 },
 } as const satisfies Record<string, TypeStyle>;
 
 export type TypeVariant = keyof typeof typography;
 
-export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24, xxxl: 32 } as const;
+/** 8dp grid. `micro` is only for tight optical gaps such as icon to label. */
+export const spacing = { micro: 4, xs: 8, sm: 16, md: 24, lg: 32, xl: 48 } as const;
 
-export const radius = { sm: 8, md: 10, lg: 12, xl: 16, pill: 999 } as const;
+export const radius = {
+  /** Inputs, chips, icon tiles. */
+  control: 12,
+  /** Cards and buttons. */
+  card: 16,
+  /** Sheets, dialogs, floating bar. */
+  sheet: 24,
+  pill: 999,
+} as const;
 
-export type IOSTokens = {
-  palette: Palette;
-  typography: typeof typography;
-  spacing: typeof spacing;
-  radius: typeof radius;
-  isDark: boolean;
-};
+export const size = {
+  /** Smallest allowed touch target. */
+  touch: 48,
+  border: 1,
+  iconSm: 16,
+  icon: 24,
+  iconLg: 32,
+  tile: 40,
+  hero: 72,
+  key: 72,
+  tabBar: 64,
+  wheelRow: 56,
+  wheelColumn: 80,
+  receipt: 192,
+  /** Dialogs and charts stop growing here on wide screens. */
+  maxContent: 480,
+} as const;
+
+export const motion = {
+  fast: 150,
+  base: 200,
+  slow: 300,
+  /** FastOutSlowIn control points. */
+  easing: [0.4, 0, 0.2, 1],
+  pressScale: 0.97,
+  pressSpring: { mass: 1, damping: 20, stiffness: 400 },
+  /** Vertical travel when content appears. */
+  shift: 8,
+} as const;

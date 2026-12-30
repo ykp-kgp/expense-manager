@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, View, Alert } from 'react-native';
-import { Switch } from 'react-native-paper';
+import { StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSettings, type ThemePref } from '@/lib/settings-context';
 import {
@@ -17,13 +16,13 @@ import {
 } from '@/lib/notifications';
 import { setBiometricEnabled, isBiometricAvailable } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
+import { showAlert } from '@/lib/dialog';
 import { useHour12 } from '@/lib/hooks';
 import { exportExpensesCsv, exportExpensesJson, shareFile } from '@/lib/export';
-import { Screen, Section, Row, LargeTitle, Segmented } from '@/components/ui';
+import { LargeTitle, Row, Screen, Section, Segmented, Separator } from '@/components/ui';
 import { ChangePinDialog } from '@/components/ChangePinDialog';
-import { OptionDialog } from '@/components/OptionDialog';
+import { OptionSheet } from '@/components/OptionSheet';
 import { ReminderTimePicker } from '@/components/ReminderTimePicker';
-import { useAppTheme } from '@/theme';
 import { spacing } from '@/theme/tokens';
 
 const CURRENCY_OPTIONS = Object.entries(CURRENCY_SYMBOLS).map(([code, symbol]) => ({
@@ -33,8 +32,6 @@ const CURRENCY_OPTIONS = Object.entries(CURRENCY_SYMBOLS).map(([code, symbol]) =
 const AUTO_LOCK_OPTIONS = [1, 2, 5, 15, 60].map((m) => ({ value: String(m), label: plural(m, 'minute') }));
 
 export default function Settings() {
-  const { ios } = useAppTheme();
-  const p = ios.palette;
   const router = useRouter();
   const { settings, update } = useSettings();
   const { lock } = useAuth();
@@ -52,7 +49,7 @@ export default function Settings() {
     if (enabled) {
       const ok = await ensureNotificationPermission();
       if (!ok) {
-        Alert.alert('Permission denied', 'Enable notifications in system settings.');
+        showAlert('Permission denied', 'Enable notifications in system settings.');
         return;
       }
       await scheduleDailyReminder(reminder.hour, reminder.minute);
@@ -66,7 +63,7 @@ export default function Settings() {
     if (enabled) {
       const ok = await isBiometricAvailable();
       if (!ok) {
-        Alert.alert(
+        showAlert(
           'Biometrics unavailable',
           'Set up fingerprint or face unlock in your device settings first.'
         );
@@ -90,36 +87,20 @@ export default function Settings() {
     try {
       await shareFile(await create(), mime);
     } catch (e) {
-      Alert.alert('Export failed', errorMessage(e));
+      showAlert('Export failed', errorMessage(e));
     }
   };
 
-  const iosSwitch = (value: boolean, onValueChange: (v: boolean) => void) => (
-    <Switch value={value} onValueChange={onValueChange} color={p.toggleOn} />
-  );
-
   return (
-    <Screen scroll padded={false}>
+    <Screen padded={false}>
       <LargeTitle title="Settings" />
       <View style={styles.body}>
         <Section header="Appearance">
-          <View style={styles.segmentRow}>
-            <Segmented
-              options={[
-                { value: 'light', label: 'Light' },
-                { value: 'system', label: 'System' },
-                { value: 'dark', label: 'Dark' },
-              ]}
-              value={settings.theme}
-              onChange={(v) => update('theme', v as ThemePref)}
-            />
-          </View>
+          <ThemeRow value={settings.theme} onChange={(v) => update('theme', v)} />
           <Row
             title="Currency"
             value={settings.currency}
             icon="currency-usd"
-            iconBackground={p.toggleOn}
-            accessory="chevron"
             onPress={() => setCurrencyOpen(true)}
           />
         </Section>
@@ -128,25 +109,20 @@ export default function Settings() {
           <Row
             title="Biometric unlock"
             icon="fingerprint"
-            iconBackground={p.tint}
-            accessory={iosSwitch(settings.biometricEnabled, toggleBiometric)}
+            toggle={{ value: settings.biometricEnabled, onValueChange: toggleBiometric }}
           />
           <Row
             title="Change PIN"
             icon="lock-reset"
-            iconBackground="#8E8E93"
-            accessory="chevron"
             onPress={() => setPinOpen(true)}
           />
           <Row
             title="Auto-lock"
             value={`${settings.autoLockMinutes} min`}
             icon="timer-outline"
-            iconBackground="#FF9500"
-            accessory="chevron"
             onPress={() => setAutoLockOpen(true)}
           />
-          <Row title="Lock now" icon="lock" iconBackground="#FF3B30" onPress={lock} />
+          <Row title="Lock now" icon="lock" chevron={false} onPress={lock} />
         </Section>
 
         <Section header="Reminders">
@@ -154,15 +130,12 @@ export default function Settings() {
             title="Daily reminder"
             subtitle={settings.reminderEnabled ? `Every day at ${reminderLabel}` : 'Off'}
             icon="bell-outline"
-            iconBackground="#FF3B30"
-            accessory={iosSwitch(settings.reminderEnabled, toggleReminder)}
+            toggle={{ value: settings.reminderEnabled, onValueChange: toggleReminder }}
           />
           <Row
             title="Reminder time"
             value={reminderLabel}
             icon="clock-outline"
-            iconBackground="#5856D6"
-            accessory="chevron"
             onPress={() => setReminderOpen(true)}
             disabled={!settings.reminderEnabled}
           />
@@ -172,22 +145,16 @@ export default function Settings() {
           <Row
             title="Budgets"
             icon="chart-donut"
-            iconBackground={p.toggleOn}
-            accessory="chevron"
             onPress={() => router.push('/settings/budgets')}
           />
           <Row
             title="Recurring expenses"
             icon="repeat"
-            iconBackground="#5856D6"
-            accessory="chevron"
             onPress={() => router.push('/settings/recurring')}
           />
           <Row
             title="Categories"
             icon="tag-multiple-outline"
-            iconBackground="#FF9500"
-            accessory="chevron"
             onPress={() => router.push('/settings/categories')}
           />
         </Section>
@@ -196,22 +163,16 @@ export default function Settings() {
           <Row
             title="Export to CSV"
             icon="file-delimited-outline"
-            iconBackground="#34C759"
-            accessory="chevron"
             onPress={() => runExport(exportExpensesCsv, 'text/csv')}
           />
           <Row
             title="Export to JSON"
             icon="code-json"
-            iconBackground="#8E8E93"
-            accessory="chevron"
             onPress={() => runExport(exportExpensesJson, 'application/json')}
           />
           <Row
             title="Backup & Restore"
             icon="cloud-outline"
-            iconBackground={p.tint}
-            accessory="chevron"
             onPress={() => router.push('/settings/backup')}
           />
         </Section>
@@ -220,14 +181,12 @@ export default function Settings() {
           <Row
             title="About & Privacy"
             icon="information-outline"
-            iconBackground="#8E8E93"
-            accessory="chevron"
             onPress={() => router.push('/settings/about')}
           />
         </Section>
       </View>
 
-      <OptionDialog
+      <OptionSheet
         visible={currencyOpen}
         title="Currency"
         options={CURRENCY_OPTIONS}
@@ -243,7 +202,7 @@ export default function Settings() {
         onSave={saveReminderTime}
       />
 
-      <OptionDialog
+      <OptionSheet
         visible={autoLockOpen}
         title="Auto-lock after"
         options={AUTO_LOCK_OPTIONS}
@@ -257,7 +216,35 @@ export default function Settings() {
   );
 }
 
+function ThemeRow({
+  value,
+  onChange,
+  isLast,
+}: {
+  value: ThemePref;
+  onChange: (value: ThemePref) => void;
+  /** Injected by `Section`. */
+  isLast?: boolean;
+}) {
+  return (
+    <View>
+      <View style={styles.segmentRow}>
+        <Segmented<ThemePref>
+          options={[
+            { value: 'light', label: 'Light' },
+            { value: 'system', label: 'System' },
+            { value: 'dark', label: 'Dark' },
+          ]}
+          value={value}
+          onChange={onChange}
+        />
+      </View>
+      {isLast ? null : <Separator />}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  body: { paddingHorizontal: spacing.lg, paddingTop: spacing.md },
-  segmentRow: { padding: spacing.md },
+  body: { paddingHorizontal: spacing.sm, gap: spacing.md },
+  segmentRow: { padding: spacing.sm },
 });

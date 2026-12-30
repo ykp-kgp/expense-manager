@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
-import { AppState, type AppStateStatus, StyleSheet, View } from 'react-native';
-import { Text, useTheme } from 'react-native-paper';
+import { AppState, StyleSheet, View, type AppStateStatus } from 'react-native';
 import Constants from 'expo-constants';
+import { AppText } from '@/components/ui';
+import { usePalette } from '@/theme';
+import { spacing } from '@/theme/tokens';
+import { AppMark } from './AppMark';
 
 /**
  * Covers the app with an opaque screen whenever the app is not in the
@@ -9,7 +12,7 @@ import Constants from 'expo-constants';
  * incoming call), so sensitive financial data isn't exposed in app previews.
  */
 export function PrivacyOverlay() {
-  const theme = useTheme();
+  const p = usePalette();
   const [obscured, setObscured] = useState(false);
 
   useEffect(() => {
@@ -23,16 +26,9 @@ export function PrivacyOverlay() {
   if (!obscured) return null;
 
   return (
-    <View
-      style={[
-        StyleSheet.absoluteFill,
-        styles.overlay,
-        { backgroundColor: theme.colors.background },
-      ]}
-    >
-      <Text variant="headlineSmall" style={{ color: theme.colors.onBackground }}>
-        {Constants.expoConfig?.name ?? 'Expense Manager'}
-      </Text>
+    <View style={[StyleSheet.absoluteFill, styles.overlay, { backgroundColor: p.background }]}>
+      <AppMark />
+      <AppText variant="heading">{Constants.expoConfig?.name ?? 'Expense Manager'}</AppText>
     </View>
   );
 }
@@ -41,6 +37,7 @@ const styles = StyleSheet.create({
   overlay: {
     alignItems: 'center',
     justifyContent: 'center',
+    gap: spacing.sm,
     zIndex: 9999,
     elevation: 9999,
   },
